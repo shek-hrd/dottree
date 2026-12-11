@@ -1,0 +1,301 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>DotTree · Android showcase</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; font-family: ui-monospace, Menlo, Consolas, monospace; background:#0b0d12; color:#cfd6e4; }
+  header { padding:10px 16px; border-bottom:1px solid #232838; font-size:13px; color:#8b93a7; }
+  header b { color:#e8ecf5; }
+  main { display:flex; gap:16px; padding:16px; align-items:flex-start; flex-wrap:wrap; }
+  .panel { background:#11141d; border:1px solid #232838; border-radius:10px; padding:14px; }
+  .phone { width:360px; }
+  .screen { background:#000; border:2px solid #2c3347; border-radius:14px; padding:8px; }
+  canvas { display:block; width:320px; height:180px; image-rendering:pixelated; border-radius:6px; cursor:crosshair; }
+  .row { display:flex; align-items:center; gap:8px; margin-top:10px; flex-wrap:wrap; }
+  button { background:#1b2233; color:#cfd6e4; border:1px solid #2c3347; border-radius:6px;
+           padding:5px 9px; font-family:inherit; font-size:12px; cursor:pointer; }
+  button:hover { background:#243049; }
+  button.on { background:#1d3a2a; border-color:#2f6b47; }
+  input[type=range] { flex:1; }
+  .label { font-size:11px; color:#8b93a7; min-width:74px; }
+  .val { font-size:12px; color:#e8ecf5; min-width:150px; }
+  .palette { display:flex; gap:6px; margin-top:10px; }
+  .sw { width:22px; height:22px; border-radius:5px; border:2px solid #2c3347; cursor:pointer; }
+  .sw.sel { border-color:#e8ecf5; }
+  .console { width:560px; }
+  .console h2 { margin:0 0 8px; font-size:13px; color:#8b93a7; font-weight:normal; }
+  #log { height:520px; overflow-y:auto; font-size:11px; line-height:1.55; }
+  .line { white-space:pre-wrap; word-break:break-all; }
+  .t { color:#5b6274; }
+  .src-web { color:#6ea8ff; }
+  .src-device { color:#e0a458; }
+  .op { color:#e8ecf5; }
+  .ok { color:#6fbf8f; }
+  .err { color:#e06c75; }
+  .addr { color:#c0c7d8; }
+</style>
+</head>
+<body>
+<header>DotTree Android showcase — device root <b>net.jones.phone</b> — every interaction below is a plain dotted address</header>
+<main>
+  <section class="panel phone">
+    <div class="screen"><canvas id="scr" width="32" height="18"></canvas></div>
+    <div class="palette" id="palette"></div>
+    <div class="row"><span class="label">screen.brightness</span>
+      <input type="range" id="bri" min="0" max="100" value="80"><span class="val" id="brival">80</span></div>
+    <div class="row">
+      <button id="scrbtn">screen.on</button>
+      <button id="fill">pixel.*.* → 0.0.0</button>
+      <button id="rot">rotation</button>
+    </div>
+    <div class="row">
+      <span class="label">vec mode</span>
+      <button data-shape="line">line</button>
+      <button data-shape="rect">rect</button>
+      <button data-shape="circle">circle</button>
+      <button data-shape="text">text</button>
+      <button id="vechide">obj.*.visible → false</button>
+    </div>
+    <div class="row">
+      <canvas id="photo" width="64" height="36" style="width:128px;height:72px;"></canvas>
+      <div>
+        <button id="capture">cam.back.capture.photo</button>
+        <button id="torch">cam.back.torch</button>
+        <button id="camon">cam.back.on</button>
+      </div>
+    </div>
+    <div class="row"><span class="label">audio.mic.level</span><span class="val" id="mic">–</span>
+      <button id="mute">audio.mic.mute</button></div>
+    <div class="row"><span class="label">audio.route</span><span class="val" id="route">–</span>
+      <button id="routenext">next route</button></div>
+    <div class="row"><span class="label">power.battery</span><span class="val" id="batt">–</span></div>
+    <div class="row"><span class="label">sensor.accel</span><span class="val" id="accel">–</span></div>
+    <div class="row"><span class="label">perm instagram</span><span class="val" id="permig">–</span>
+      <button id="permtoggle">grant / revoke cam</button></div>
+  </section>
+
+  <section class="panel console">
+    <h2>console — what happens in the background (web = your clicks · device = the phone itself)</h2>
+    <div id="log"></div>
+  </section>
+</main>
+<script>
+const P = "net.jones.phone";
+const W = 32, H = 18;
+const PALETTE = [[255,80,80],[110,220,120],[90,140,255],[255,210,70],[240,240,240],[0,0,0]];
+let color = PALETTE[0];
+let lastSeq = 0;
+let vecShape = null;
+let vecList = {};
+
+const ctx = document.getElementById("scr").getContext("2d");
+const pctx = document.getElementById("photo").getContext("2d");
+
+async function dot(op, address) {
+  const r = await fetch("/dot", {method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({op, address})});
+  return r.json();
+}
+const read  = a => dot("READ", a);
+const write = a => dot("WRITE", a);
+
+function drawScreen(map) {
+  ctx.fillStyle = "#000"; ctx.fillRect(0,0,W,H);
+  for (const [addr, val] of Object.entries(map || {})) {
+    const seg = addr.split(".");
+    const x = +seg[seg.length-2], y = +seg[seg.length-1];
+    const rgb = String(val).split(".");
+    if (rgb.length >= 3 && x < W && y < H) {
+      ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+      ctx.fillRect(x, y, 1, 1);
+    }
+  }
+  drawVector();
+}
+
+function xy(s) { const p = String(s).split("."); return [+p[0] || 0, +p[1] || 0]; }
+
+function drawVector() {
+  const objs = Object.entries(vecList)
+    .map(([addr, o]) => [ +(addr.split(".").pop()), o ])
+    .filter(([, o]) => o && o.visible === "true" && o.shape && o.shape !== "none")
+    .sort((a, b) => (+a[1].z || 0) - (+b[1].z || 0));
+  for (const [, o] of objs) {
+    const rgb = String(o.color || "255.255.255").split(".");
+    ctx.strokeStyle = ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+    ctx.lineWidth = Math.max(1, +o.width || 1);
+    const [ax, ay] = xy(o.at);
+    if (o.shape === "circle") {
+      ctx.beginPath(); ctx.arc(ax, ay, Math.max(1, +o.r || 1), 0, Math.PI * 2); ctx.stroke();
+    } else if (o.shape === "rect") {
+      const [w, h] = xy(o.size);
+      ctx.strokeRect(ax - w/2, ay - h/2, w, h);
+    } else if (o.shape === "line") {
+      const [tx, ty] = xy(o.to);
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(tx, ty); ctx.stroke();
+    } else if (o.shape === "text") {
+      ctx.font = "6px monospace";
+      ctx.fillText(String(o.text || ""), ax, ay);
+    }
+  }
+}
+
+function drawPhoto(data) {
+  let seed = 0;
+  for (const c of String(data)) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
+  let s = seed || 1;
+  const rnd = () => (s = (s * 1103515245 + 12345) >>> 0) / 4294967296;
+  for (let x = 0; x < 64; x++) for (let y = 0; y < 36; y++) {
+    const v = rnd();
+    pctx.fillStyle = `rgb(${40+v*180|0},${60+v*160|0},${90+v*150|0})`;
+    pctx.fillRect(x, y, 1, 1);
+  }
+}
+
+function esc(s) { const d = document.createElement("div"); d.textContent = String(s); return d.innerHTML; }
+
+function logLine(e) {
+  const el = document.createElement("div");
+  el.className = "line";
+  const res = e.result;
+  const resText = (res !== null && typeof res === "object") ? JSON.stringify(res) : esc(res);
+  const cls = String(res).startsWith("ERR") ? "err" : "ok";
+  el.innerHTML = `<span class="t">${e.ts}</span> <span class="src-${e.source}">${e.source}</span> `
+    + `<span class="op">${e.op}</span> <span class="addr">${esc(e.address)}</span> → <span class="${cls}">${resText}</span>`;
+  const log = document.getElementById("log");
+  log.appendChild(el);
+  while (log.children.length > 400) log.removeChild(log.firstChild);
+  log.scrollTop = log.scrollHeight;
+}
+
+async function pollLog() {
+  const r = await fetch("/log?since=" + lastSeq);
+  const data = await r.json();
+  for (const e of data.events) { lastSeq = Math.max(lastSeq, e.seq); logLine(e); }
+}
+
+const routes = ["earpiece", "speaker", "bluetooth"];
+
+async function loop() {
+  try {
+    const px = await read(P + ".screen.pixel.*.*.color");
+    if (px.ok) drawScreen(px.result);
+    const vec = await read(P + ".screen.vec.obj.*");
+    if (vec.ok) vecList = vec.result;
+    const mic = await read(P + ".audio.mic.level");
+    if (mic.ok) document.getElementById("mic").textContent = mic.result + " dB";
+    const batt = await read(P + ".power.battery.level");
+    if (batt.ok) document.getElementById("batt").textContent = batt.result + " %";
+    const acc = await read(P + ".sensor.accel.reading");
+    if (acc.ok) document.getElementById("accel").textContent = String(acc.result);
+    const route = await read(P + ".audio.route");
+    if (route.ok) document.getElementById("route").textContent = route.result;
+    const perm = await read(P + '.android.perms.app."com.instagram".cam.granted');
+    if (perm.ok) document.getElementById("permig").textContent = "granted = " + perm.result;
+    const scr = await read(P + ".screen.on");
+    document.getElementById("scrbtn").className = scr.ok && scr.result === "true" ? "on" : "";
+    await pollLog();
+  } catch (e) {}
+}
+
+document.getElementById("scr").addEventListener("click", async (ev) => {
+  const rect = ev.target.getBoundingClientRect();
+  const x = Math.min(W-1, Math.floor((ev.clientX - rect.left) / rect.width * W));
+  const y = Math.min(H-1, Math.floor((ev.clientY - rect.top) / rect.height * H));
+  if (vecShape) { await vecPlace(x, y); return; }
+  await write(`${P}.screen.pixel.${x}.${y}.color.${color.join(".")}`);
+});
+
+async function vecPlace(x, y) {
+  const id = Object.keys(vecList).map(a => +a.split(".").pop())
+    .filter(i => i > 0 && (!vecList[`${P}.screen.vec.obj.${i}`] || vecList[`${P}.screen.vec.obj.${i}`].visible !== "true"))
+    .sort((a, b) => a - b)[0];
+  if (id === undefined) return;
+  const base = `${P}.screen.vec.obj.${id}`;
+  await write(`${base}.shape.${vecShape}`);
+  await write(`${base}.color.${color.join(".")}`);
+  if (vecShape === "circle") { await write(`${base}.at.${x}.${y}`); await write(`${base}.r.6`); }
+  if (vecShape === "rect")   { await write(`${base}.at.${x}.${y}`); await write(`${base}.size.12.8`); }
+  if (vecShape === "line")   { await write(`${base}.from.${x}.${y}`); await write(`${base}.to.${Math.min(W-1,x+9)}.${Math.min(H-1,y+5)}`); }
+  if (vecShape === "text")   { await write(`${base}.at.${x}.${y}`); }
+  await write(`${base}.visible.true`);
+}
+
+document.querySelectorAll("button[data-shape]").forEach(btn => {
+  btn.onclick = () => {
+    if (vecShape === btn.dataset.shape) { vecShape = null; btn.className = ""; return; }
+    vecShape = btn.dataset.shape;
+    document.querySelectorAll("button[data-shape]").forEach(b => b.className = "");
+    btn.className = "on";
+  };
+});
+
+document.getElementById("vechide").onclick = () => write(`${P}.screen.vec.obj.*.visible.false`);
+
+const bri = document.getElementById("bri");
+bri.addEventListener("change", async () => {
+  await write(`${P}.screen.brightness.${bri.value}`);
+  document.getElementById("brival").textContent = bri.value;
+});
+
+document.getElementById("fill").onclick = () => write(`${P}.screen.pixel.*.*.color.0.0.0`);
+
+document.getElementById("scrbtn").onclick = async () => {
+  const cur = await read(P + ".screen.on");
+  await write(P + ".screen.on." + (cur.result === "true" ? "false" : "true"));
+};
+
+document.getElementById("rot").onclick = async () => {
+  const cur = await read(P + ".screen.rotation");
+  const i = routes.indexOf(cur.result);
+  const states = ["auto", "portrait", "landscape"];
+  await write(P + ".screen.rotation." + states[(i + 1) % states.length]);
+};
+
+document.getElementById("capture").onclick = async () => {
+  const r = await write(P + ".cam.back.capture.photo");
+  if (r.ok) {
+    const shot = await read(P + ".cam.back.capture.last.data");
+    if (shot.ok) drawPhoto(shot.result);
+  }
+};
+
+const toggle = (addr) => async () => {
+  const cur = await read(addr);
+  if (cur.ok) await write(addr + "." + (cur.result === "true" ? "false" : "true"));
+};
+document.getElementById("torch").onclick = toggle(P + ".cam.back.torch");
+document.getElementById("camon").onclick = toggle(P + ".cam.back.on");
+document.getElementById("mute").onclick = toggle(P + ".audio.mic.mute");
+
+document.getElementById("routenext").onclick = async () => {
+  const cur = await read(P + ".audio.route");
+  const i = routes.indexOf(cur.result);
+  await write(P + ".audio.route." + routes[(i + 1) % routes.length]);
+};
+
+document.getElementById("permtoggle").onclick = async () => {
+  const addr = P + '.android.perms.app."com.instagram".cam.granted';
+  const cur = await read(addr);
+  if (cur.ok) await write(addr + "." + (cur.result === "true" ? "false" : "true"));
+};
+
+const pal = document.getElementById("palette");
+PALETTE.forEach((c, i) => {
+  const sw = document.createElement("div");
+  sw.className = "sw" + (i === 0 ? " sel" : "");
+  sw.style.background = `rgb(${c.join(",")})`;
+  sw.onclick = () => { color = c; document.querySelectorAll(".sw").forEach(s => s.classList.remove("sel")); sw.classList.add("sel"); };
+  pal.appendChild(sw);
+});
+
+(async () => {
+  await write(P + ".screen.pixel.16.9.color.255.210.70");
+  await loop();
+  setInterval(loop, 600);
+})();
+</script>
+</body>
+</html>
