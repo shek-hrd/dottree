@@ -61,6 +61,9 @@ The single file `dottree_all.py` contains the whole system. The modular layout:
 | `index.html` + `dottree.js` + `showcase.js` + `tests.js` | GitHub Pages one practical screen: browser-side JS port of the resolver and DotStream, live test suite, address playground, simulated phone showcase, and a shared background console |
 | `showcase.html` | Redirect stub to `index.html` (kept for old links) |
 | `page_test.js` | Headless smoke test of the combined page: runs its real inline script against a fake DOM and drives every control |
+| `apkg.py` | Independent APK runner toolkit, pure Python from scratch: AXML encoder, DEX writer, RSA/X.509/PKCS#7 crypto, v1 JAR signing, zip assembly, verifier |
+| `test_apkg.py` | 19 unit tests for the APK packer (AXML round trip, dex audit, crypto, signatures, tamper detection) |
+| `dot-tree.apk` | The built deliverable: signed 34.9 KB APK that runs the whole live system offline in a WebView |
 | `android-app/` | Android APK project binding the same addresses to real device APIs |
 
 Open the showcase and click around — every click becomes a plain dotted address
@@ -77,8 +80,39 @@ an interactive playground against an in-memory `net.jones.home` +
 DotStream + pixel canvas + vector display) — all sharing one console that logs
 every web- and device-side operation in the background. The same suite runs
 headless with `node tests.js`; the page itself is smoke-tested headless with
-`node page_test.js` (25 checks driving the real inline script through a fake
-DOM).
+`node page_test.js` (26 checks driving the real inline script through a fake
+DOM). The page also carries the full implementation checklist for the
+independent APK runner.
+
+## Independent APK runner (no Android SDK)
+
+`apkg.py` builds, signs and verifies a complete installable APK with **zero
+third-party tools and zero Android tooling** — pure Python standard library,
+written from scratch (~1050 lines):
+
+- binary `AndroidManifest.xml` (AXML: UTF-8 string pool, resource map with real
+  AOSP attribute ids, namespace/element chunks)
+- `classes.dex` written byte-by-byte, with hand-assembled Dalvik bytecode for a
+  `MainActivity` WebView shell that loads the bundled site
+- `assets/` containing the entire live system (`index.html`, `dottree.js`,
+  `showcase.js`, `tests.js`, `wiki.html`) — the app runs the same showcase,
+  console and test suite fully offline
+- v1 JAR signing entirely from scratch: RSA-2048 keygen (Miller-Rabin),
+  self-signed X.509, PKCS#7 detached signature — verified independently by
+  `openssl smime -verify` ("Verification successful")
+
+```bash
+python3 apkg.py build dot-tree.apk   # build + self-verify (7 ok lines)
+python3 apkg.py verify dot-tree.apk  # re-verify any APK
+python3 apkg.py manifest dot-tree.apk # decode the binary manifest
+adb install dot-tree.apk             # sideload (uninstall older builds first:
+                                     # signing keys are fresh per build)
+```
+
+targetSdk 28 / minSdk 21 is chosen so v1-only signing suffices (Android 11+
+requires v2 only from targetSdk 30). The full remaining checklist (device
+install test, native on-device engine, hardware bindings, v2 signing) lives on
+the site's checklist panel and in the [wiki](wiki.html), section 17.
 
 ## Android test app
 
@@ -87,14 +121,17 @@ whose manifest requests the full permission set; the app maps the same relative
 addresses onto real Android APIs (`AudioManager`, `CameraManager` torch,
 `SensorManager`, `BatteryManager`, `TelephonyManager`, `Vibrator`, clipboard,
 Wi-Fi/Bluetooth/NFC state) and renders the gateway's DotStream feed as a remote
-display. Build: `cd android-app && ./gradlew assembleDebug`.
+display. Build: `cd android-app && ./gradlew assembleDebug`. For a build with no
+SDK involved at all, use the SDK-free path above: `python3 apkg.py build
+dot-tree.apk`.
 
 ## Tests
 
 ```bash
-python3 -m unittest test_dottree test_e2e test_stream   # 67 tests, all layers
+python3 -m unittest test_dottree test_e2e test_stream test_apkg  # 86 tests, all layers
 node tests.js                                           # 17 browser-site tests
-node page_test.js                                       # 25 combined-page smoke checks
+node page_test.js                                       # 26 combined-page smoke checks
+python3 dottree_all.py selftest                         # single-file build checks
 ```
 
 Loopback only: the showcase server binds `127.0.0.1` and never exposes anything

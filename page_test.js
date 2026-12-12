@@ -299,6 +299,18 @@ step("console survives long sessions (log cap, repeated renders)", () => {
   assert(el("log").children.length <= 400, "log cap exceeded");
 });
 
+step("APK runner checklist present with done and pending items", () => {
+  const block = html.match(/<details class="checklist"[\s\S]*?<\/details>/);
+  assert(block, "no checklist details panel in index.html");
+  const items = (block[0].match(/<li /g) || []);
+  assert(items.length >= 10, "checklist too short: " + items.length);
+  const done = (block[0].match(/li class="done"/g) || []).length;
+  const todo = (block[0].match(/li class="todo"/g) || []).length;
+  assert(done >= 5 && todo >= 3, "bad checklist split: done=" + done + " todo=" + todo);
+  for (const id of ["ck-axml", "ck-dex", "ck-crypto", "ck-install"])
+    assert(block[0].includes('id="' + id + '"'), "checklist missing " + id);
+});
+
 step("re-run button reruns the full suite to green", () => {
   el("rerun").onclick();
   flushTimeouts();

@@ -45,3 +45,11 @@ loopback only, so tunnel or adapt the bind address for LAN testing.
 
 Requires JDK 17, Android SDK 34 (AGP 8.5.2, Kotlin 1.9.24). No third-party
 dependencies.
+
+## SDK-free alternative
+
+For a build with **no Android SDK at all**, the repo root ships `apkg.py`, a
+pure-Python APK packer written from scratch (AXML manifest encoder, DEX writer,
+RSA/X.509/PKCS#7 signing, verifier). It produces `dot-tree.apk` — a signed
+WebView shell bundling the whole live system offline in `assets/`. See the
+parent README and the wiki, section 17.

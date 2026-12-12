@@ -501,8 +501,8 @@ RESPONSE  = OK SP JSON CRLF / ERR SP REASON CRLF / BYE CRLF</code></pre>
     <div class="body">
       <div class="scroll"><table>
         <tr><th>Runtime</th><th>Files</th><th>Tests</th></tr>
-        <tr><td>Python (reference)</td><td><code>dottree.py</code> · <code>stream.py</code> · <code>android.py</code> · <code>wire.py</code> · <code>server.py</code> · <code>dottree_all.py</code> (single-file build)</td><td>67 — <code>python3 -m unittest test_dottree test_e2e test_stream</code>; <code>python3 dottree_all.py selftest</code> → 7</td></tr>
-        <tr><td>JavaScript (this site)</td><td><code>dottree.js</code> · <code>tests.js</code></td><td>17 — <code>node tests.js</code> or the live suite above, plus 25 page checks via <code>node page_test.js</code></td></tr>
+        <tr><td>Python (reference)</td><td><code>dottree.py</code> · <code>stream.py</code> · <code>android.py</code> · <code>wire.py</code> · <code>server.py</code> · <code>apkg.py</code> · <code>dottree_all.py</code> (single-file build)</td><td>86 — <code>python3 -m unittest test_dottree test_e2e test_stream test_apkg</code>; <code>python3 dottree_all.py selftest</code> → 7</td></tr>
+        <tr><td>JavaScript (this site)</td><td><code>dottree.js</code> · <code>tests.js</code></td><td>17 — <code>node tests.js</code> or the live suite above, plus 26 page checks via <code>node page_test.js</code></td></tr>
         <tr><td>Kotlin (device)</td><td><code>android-app/app/src/main/java/net/jones/dottree/*</code></td><td>on-device against the gateway</td></tr>
       </table></div>
       <p>The JavaScript port is 1:1 with the Python reference — grammar, node kinds, scope
@@ -514,6 +514,52 @@ RESPONSE  = OK SP JSON CRLF / ERR SP REASON CRLF / BYE CRLF</code></pre>
         <li><code>SPEC.md</code> — normative architecture (this wiki mirrors it)</li>
         <li><code>PROTOCOL.md</code> — DotWire framing + DotStream packet format</li>
         <li><code>build_single.py</code> — reproducibly assembles <code>dottree_all.py</code></li>
+      </ul>
+    </div>
+  </details>
+
+  <details id="runner">
+    <summary><span class="num">17</span>Independent APK runner — the whole toolkit written from scratch<span class="chev">▶</span></summary>
+    <div class="body">
+      <p>The goal is <b>not</b> the Android SDK — it is a fully independent APK runner.
+      Everything that can be written from scratch in pure Python <b>has been</b>:
+      <code>apkg.py</code> (~1050 lines, zero third-party packages, zero Android tools)
+      builds, signs and verifies a complete installable APK. The reference interpreter
+      itself ships as the runner's engine.</p>
+      <h3>What <code>dot-tree.apk</code> contains (34.9 KB)</h3>
+      <ul>
+        <li><code>AndroidManifest.xml</code> — binary AXML encoded from scratch: UTF-8 string
+        pool, resource map with real AOSP attribute ids (verified against
+        <code>public.xml</code> of android-9.0.0_r1), start/end namespace + element chunks.</li>
+        <li><code>classes.dex</code> — a Dalvik file written byte-by-byte: hand-assembled
+        bytecode for <code>MainActivity</code> (WebView shell that loads
+        <code>file:///android_asset/index.html</code>), full string/type/proto/method/class
+        tables, map list, SHA-1 + Adler-32 checksums, audited by its own decoder.</li>
+        <li><code>assets/</code> — the entire live system offline: <code>index.html</code>,
+        <code>dottree.js</code>, <code>showcase.js</code>, <code>tests.js</code>,
+        <code>wiki.html</code>. The app runs the same showcase, console and test suite you
+        see on this site, with no network needed.</li>
+        <li><code>META-INF/</code> — v1 JAR signature: <code>MANIFEST.MF</code>,
+        <code>CERT.SF</code>, <code>CERT.RSA</code>. RSA-2048 keygen (Miller-Rabin),
+        X.509 v1 self-signed certificate and PKCS#7 detached SignedData — all written
+        from scratch, all independently verified by <code>openssl</code>
+        (<code>openssl smime -verify</code> → “Verification successful”).</li>
+      </ul>
+      <h3>Verification, no SDK involved</h3>
+      <p><code>python3 apkg.py verify dot-tree.apk</code> re-checks zip CRCs, required
+      entries, recomputed MANIFEST/SF digests, the RSA signature, a full decode of the
+      binary manifest and a structural audit of the dex — 7 ok lines. 19 unit tests cover
+      the AXML round trip, dex tables, crypto round trips and tamper detection. targetSdk 28
+      / minSdk 21 is chosen so v1-only signing suffices (Android 11+ requires v2 only from
+      targetSdk 30). Keys are generated fresh per build: uninstall an older install before
+      sideloading a new build, since the signature changes.</p>
+      <h3>Remaining checklist</h3>
+      <ul>
+        <li>install test on a real device (<code>adb install dot-tree.apk</code>)</li>
+        <li>native engine on device — standalone Kotlin simulator, no hub</li>
+        <li>hardware bindings on device (torch, sensors, haptics, telephony)</li>
+        <li>v2 signature scheme in pure Python + targetSdk 30+</li>
+        <li>Play “certified” signing — a console/account step, not code</li>
       </ul>
     </div>
   </details>
