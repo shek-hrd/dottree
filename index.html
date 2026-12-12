@@ -3,174 +3,396 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DotTree — live test site</title>
+<title>DotTree — live</title>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
   body { margin:0; font-family: ui-monospace, Menlo, Consolas, monospace; background:#0b0d12; color:#cfd6e4; }
-  header { padding:22px 20px; border-bottom:1px solid #232838; }
-  header .bar { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; max-width:1000px; margin:0 auto; }
-  header .bar > div { flex:1; }
-  header h1 { margin:0 0 6px; font-size:20px; color:#e8ecf5; }
+  a { color:#6ea8ff; text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  header { position:sticky; top:0; z-index:5; background:rgba(11,13,18,.92); backdrop-filter:blur(8px);
+           border-bottom:1px solid #232838; padding:12px 20px; }
+  header .bar { max-width:1120px; margin:0 auto; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:16px; color:#e8ecf5; flex:1; min-width:200px; }
   header h1 .dot { color:#e0a458; }
-  header p { margin:0; font-size:13px; color:#8b93a7; max-width:900px; line-height:1.6; }
-  .help { flex:none; width:36px; height:36px; border-radius:50%; border:1px solid #2c3347;
-          display:flex; align-items:center; justify-content:center; color:#e8ecf5; background:#1b2233;
-          font-size:17px; text-decoration:none; margin-top:2px; }
-  .help:hover { background:#243049; border-color:#6ea8ff; text-decoration:none; }
-  @media (max-width: 640px) { header .bar { flex-direction:column-reverse; align-items:flex-start; gap:10px; } }
-  header a { color:#6ea8ff; text-decoration:none; }
-  header a:hover { text-decoration:underline; }
-  main { max-width:1000px; margin:0 auto; padding:18px 20px 60px; }
-  h2 { font-size:14px; color:#8b93a7; font-weight:normal; margin:26px 0 10px;
-       border-bottom:1px solid #1c2130; padding-bottom:6px; }
+  header .tag { font-size:11px; color:#8b93a7; }
+  .nav { font-size:12px; border:1px solid #2c3347; border-radius:6px; padding:5px 11px; color:#cfd6e4;
+         background:#1b2233; white-space:nowrap; }
+  .nav:hover { background:#243049; text-decoration:none; }
+  main { max-width:1120px; margin:0 auto; padding:16px 20px 60px; display:grid; gap:14px;
+         grid-template-columns: minmax(300px, 400px) 1fr;
+         grid-template-areas: "phone console" "play tests"; align-items:start; }
   .panel { background:#11141d; border:1px solid #232838; border-radius:10px; padding:14px; }
-  #summary { font-size:13px; margin-bottom:10px; }
-  #summary.pass { color:#6fbf8f; }
-  #summary.fail { color:#e06c75; }
-  .test { padding:5px 8px; font-size:12px; border-radius:5px; display:flex; gap:8px; align-items:baseline; }
-  .test:hover { background:#161b28; }
-  .test .mark { min-width:38px; }
-  .test.ok .mark { color:#6fbf8f; }
-  .test.fail { color:#e06c75; }
-  .test .msg { color:#e06c75; word-break:break-all; }
-  .test .name { color:#c0c7d8; }
-  .row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; align-items:center; }
-  input[type=text] { flex:1; min-width:280px; background:#0b0d12; border:1px solid #2c3347; border-radius:6px;
-                     padding:8px 10px; color:#e8ecf5; font-family:inherit; font-size:13px; }
-  input[type=text]:focus { outline:none; border-color:#6ea8ff; }
+  .phone { grid-area:phone; }
+  .console { grid-area:console; }
+  .play { grid-area:play; }
+  .testpanel { grid-area:tests; }
+  .panel h2 { margin:0 0 8px; font-size:12px; color:#8b93a7; font-weight:normal; }
+  .panel h2 b { color:#e8ecf5; }
+  .screen { background:#000; border:2px solid #2c3347; border-radius:14px; padding:8px; }
+  canvas#scr { display:block; width:100%; aspect-ratio:32/18; image-rendering:pixelated; border-radius:6px; cursor:crosshair; }
+  canvas#photo { width:110px; height:62px; image-rendering:pixelated; border-radius:6px; border:1px solid #1c2130; }
+  .row { display:flex; align-items:center; gap:8px; margin-top:10px; flex-wrap:wrap; }
   button { background:#1b2233; color:#cfd6e4; border:1px solid #2c3347; border-radius:6px;
-           padding:7px 12px; font-family:inherit; font-size:12px; cursor:pointer; }
+           padding:6px 10px; font-family:inherit; font-size:12px; cursor:pointer; }
   button:hover { background:#243049; }
-  #result { margin-top:10px; padding:10px; background:#0b0d12; border:1px solid #1c2130; border-radius:6px;
-            font-size:12px; white-space:pre-wrap; word-break:break-all; max-height:220px; overflow-y:auto; min-height:20px; }
+  button.on { background:#1d3a2a; border-color:#2f6b47; }
+  input[type=range] { flex:1; min-width:110px; }
+  input[type=text] { flex:1; min-width:200px; background:#0b0d12; border:1px solid #2c3347; border-radius:6px;
+                     padding:8px 10px; color:#e8ecf5; font-family:inherit; font-size:12.5px; }
+  input[type=text]:focus { outline:none; border-color:#6ea8ff; }
+  .label { font-size:11px; color:#8b93a7; min-width:100px; }
+  .val { font-size:12px; color:#e8ecf5; min-width:140px; }
+  .palette { display:flex; gap:6px; margin-top:10px; }
+  .sw { width:22px; height:22px; border-radius:5px; border:2px solid #2c3347; cursor:pointer; }
+  .sw.sel { border-color:#e8ecf5; }
+  #result { margin-top:10px; padding:9px; background:#0b0d12; border:1px solid #1c2130; border-radius:6px;
+            font-size:11.5px; white-space:pre-wrap; word-break:break-all; max-height:170px;
+            overflow-y:auto; min-height:18px; color:#8b93a7; }
   .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
   .chip { font-size:11px; background:#141926; border:1px solid #232838; border-radius:20px;
           padding:4px 10px; cursor:pointer; color:#8b93a7; }
   .chip:hover { color:#e8ecf5; border-color:#3a4460; }
-  #log { height:150px; overflow-y:auto; font-size:11px; line-height:1.6; margin-top:10px;
-         padding:8px; background:#0b0d12; border:1px solid #1c2130; border-radius:6px; }
+  #log { height:474px; overflow-y:auto; font-size:11px; line-height:1.55; }
   .line { white-space:pre-wrap; word-break:break-all; }
   .t { color:#5b6274; }
-  .ok { color:#6fbf8f; } .err { color:#e06c75; } .op { color:#e8ecf5; }
-  .facts { font-size:12px; line-height:1.9; color:#8b93a7; }
-  .facts code { color:#e0a458; }
-  .cols { display:grid; grid-template-columns:1fr; gap:14px; }
-  @media (min-width: 860px) { .cols { grid-template-columns:1.4fr 1fr; } }
+  .src-web { color:#6ea8ff; }
+  .src-device { color:#e0a458; }
+  .op { color:#e8ecf5; }
+  .ok { color:#6fbf8f; }
+  .err { color:#e06c75; }
+  .addr { color:#c0c7d8; }
+  #summary { font-size:12.5px; margin-bottom:10px; }
+  #summary.pass { color:#6fbf8f; }
+  #summary.fail { color:#e06c75; }
+  .test { padding:4px 8px; font-size:11.5px; border-radius:5px; display:flex; gap:8px; align-items:baseline; }
+  .test:hover { background:#161b28; }
+  .test .mark { min-width:36px; }
+  .test.ok .mark { color:#6fbf8f; }
+  .test.fail { color:#e06c75; }
+  .test .msg { color:#e06c75; word-break:break-all; }
+  .test .name { color:#c0c7d8; }
+  details.rules { margin-top:10px; border:1px solid #1c2130; border-radius:8px; background:#0b0d12; }
+  details.rules summary { cursor:pointer; padding:8px 12px; font-size:11.5px; color:#8b93a7; list-style:none; }
+  details.rules summary::-webkit-details-marker { display:none; }
+  details.rules summary:hover { color:#e8ecf5; }
+  details.rules .facts { padding:2px 14px 12px; font-size:11.5px; line-height:1.8; color:#8b93a7; }
+  details.rules code { color:#e0a458; }
+  @media (max-width: 940px) {
+    main { grid-template-columns: 1fr;
+           grid-template-areas: "phone" "console" "tests" "play"; padding:12px; }
+    #log { height:300px; }
+  }
 </style>
 </head>
 <body>
 <header>
   <div class="bar">
-    <div>
-      <h1>DotTree<span class="dot">.</span>live</h1>
-      <p>One character — the dot — addresses everything: devices, pixels, vectors, streams, permissions.
-         Values are part of the address (<code style="color:#e0a458">home.light.ceiling.on.true</code>), rooted in
-         domain-style labels (<code style="color:#e0a458">net.jones.phone…</code>), with relative scopes and wildcards.
-         This page runs the real resolver and the real DotStream streaming codec — ported 1:1 from the Python
-         reference — in your browser, and tests them live. Source on
-         <a href="https://github.com/shek-hrd/dottree">GitHub</a>.</p>
-    </div>
-    <div style="display:flex; gap:8px; flex:none; align-items:center;">
-      <a class="home" href="showcase.html" style="color:#e0a458; border-color:#3a3347" title="Full interactive showcase — simulated phone, live console">▶ showcase</a>
-      <a class="help" href="wiki.html" title="Architecture wiki — every detail, expandable" aria-label="Architecture wiki">?</a>
-    </div>
+    <h1>DotTree<span class="dot">.</span>live</h1>
+    <span class="tag">one screen — the whole address space: test it, drive the phone, watch the console</span>
+    <a class="nav" href="wiki.html" title="Architecture wiki — every detail, expandable">? wiki</a>
+    <a class="nav" href="https://github.com/shek-hrd/dottree">GitHub</a>
   </div>
 </header>
 <main>
-  <h2>live test suite — runs in your browser right now</h2>
-  <div class="panel">
+  <section class="panel phone">
+    <h2>device root <b>net.jones.phone</b> — simulated live, streamed through DotStream</h2>
+    <div class="screen"><canvas id="scr" width="32" height="18"></canvas></div>
+    <div class="palette" id="palette"></div>
+    <div class="row"><span class="label">screen.brightness</span>
+      <input type="range" id="bri" min="0" max="100" value="80"><span class="val" id="brival">80</span></div>
+    <div class="row">
+      <button id="scrbtn">screen.on</button>
+      <button id="fill">pixel.*.* → 0.0.0</button>
+      <button id="rot">rotation</button>
+    </div>
+    <div class="row">
+      <span class="label">vec mode</span>
+      <button data-shape="line">line</button>
+      <button data-shape="rect">rect</button>
+      <button data-shape="circle">circle</button>
+      <button data-shape="text">text</button>
+      <button id="vechide">obj.*.visible → false</button>
+    </div>
+    <div class="row">
+      <canvas id="photo" width="64" height="36"></canvas>
+      <div>
+        <button id="capture">cam.back.capture.photo</button>
+        <button id="torch">cam.back.torch</button>
+        <button id="camon">cam.back.on</button>
+      </div>
+    </div>
+    <div class="row"><span class="label">audio.mic.level</span><span class="val" id="mic">–</span>
+      <button id="mute">audio.mic.mute</button></div>
+    <div class="row"><span class="label">audio.route</span><span class="val" id="route">–</span>
+      <button id="routenext">next route</button></div>
+    <div class="row"><span class="label">vec.stream</span><span class="val" id="streamstats">–</span>
+      <button id="streammode">stream.mode live/off</button>
+      <button id="resync">stream.resync</button></div>
+    <div class="row"><span class="label">power.battery</span><span class="val" id="batt">–</span></div>
+    <div class="row"><span class="label">sensor.accel</span><span class="val" id="accel">–</span></div>
+    <div class="row"><span class="label">perm instagram</span><span class="val" id="permig">–</span>
+      <button id="permtoggle">grant / revoke cam</button></div>
+  </section>
+
+  <section class="panel console">
+    <h2>console — what happens in the background (web = your clicks · device = the phone itself)</h2>
+    <div id="log"></div>
+  </section>
+
+  <section class="panel play">
+    <h2>playground — read and write any address yourself</h2>
+    <div class="row">
+      <input type="text" id="addr" placeholder="net.jones.phone.screen.pixel.10.5.color.255.80.0" spellcheck="false">
+      <button id="doRead">READ</button>
+      <button id="doWrite">WRITE</button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div id="result">result appears here</div>
+    <details class="rules">
+      <summary>the rules of the grammar</summary>
+      <div class="facts">
+        · segments separated only by <code>.</code> · values terminate the address — no <code>=</code>, no slashes<br>
+        · dot-tuples are coordinates/colors: <code>at.16.9</code>, <code>color.255.80.0</code><br>
+        · choices are exclusive: writing a state de-asserts its siblings; writing a choice asserts its default<br>
+        · <code>*</code> addresses whole groups · relative addresses resolve from a scope<br>
+        · quoted segments for names with dots: <code>app."com.instagram"</code><br>
+        · reserved extensions: <code>.meta .schema .status .events .acl</code><br>
+        · DotStream: delta compression, keyframes, late packets dropped —<br>
+        full details in the <a href="wiki.html">? wiki</a>
+      </div>
+    </details>
+  </section>
+
+  <section class="panel testpanel">
+    <h2>live test suite — runs in your browser right now</h2>
     <div id="summary">running…</div>
     <div id="tests"></div>
     <div class="row"><button id="rerun">re-run all tests</button></div>
-  </div>
-
-  <h2>playground — read and write the address space yourself</h2>
-  <div class="cols">
-    <div class="panel">
-      <div class="row">
-        <input type="text" id="addr" placeholder="net.jones.phone.screen.pixel.10.5.color.255.80.0" spellcheck="false">
-        <button id="doRead">READ</button>
-        <button id="doWrite">WRITE</button>
-      </div>
-      <div class="chips" id="chips"></div>
-      <div id="result">result appears here</div>
-      <div id="log"></div>
-    </div>
-    <div class="panel facts">
-      <strong style="color:#e8ecf5">the rules</strong><br>
-      · segments separated only by <code>.</code><br>
-      · values terminate the address — no <code>=</code>, no slashes<br>
-      · dot-tuples are coordinates/colors: <code>at.16.9</code>, <code>color.255.80.0</code><br>
-      · choices are exclusive: writing a state de-asserts its siblings<br>
-      · writing a choice asserts its default<br>
-      · <code>*</code> addresses whole groups<br>
-      · relative addresses resolve from a scope<br>
-      · quoted segments for names with dots: <code>app."com.instagram"</code><br>
-      · reserved extensions: <code>.meta .schema .status .events .acl</code><br>
-      · DotStream: delta compression, keyframes, late packets dropped<br><br>
-      <strong style="color:#e8ecf5">full details</strong><br>
-      every rule, table, and protocol — the <a href="wiki.html" style="color:#6ea8ff">? wiki</a><br><br>
-      <strong style="color:#e8ecf5">try the streaming stats</strong><br>
-      <code>net.jones.phone.screen.vec.stream.stats.ratio</code><br>
-      <code>net.jones.phone.screen.vec.stream.mode.live</code>
-    </div>
-  </div>
-
-  <h2>the full interactive showcase — <a href="showcase.html" style="color:#e0a458">live on this site →</a></h2>
-  <div class="panel facts">
-    The complete device showcase now runs entirely in your browser:
-    <a href="showcase.html" style="color:#e0a458">showcase.html</a> — pixel canvas, vector display,
-    camera, mic, sensors, permissions, and a simulated phone whose animation streams through
-    DotStream with jitter and ~6% deliberately late delivery, all logged to a live console.
-    The very same showcase also runs from the repository with a Python backend:<br><br>
-    <code>git clone https://github.com/shek-hrd/dottree &amp;&amp; cd dottree</code><br>
-    <code>python3 dottree_all.py serve</code> → open <code>http://127.0.0.1:8765</code><br><br>
-    And a real Android app in <code>android-app/</code> drives the same address space
-    against real device APIs (camera, sensors, haptics, telephony, Bluetooth).
-  </div>
+  </section>
 </main>
 <script src="dottree.js"></script>
 <script src="showcase.js"></script>
 <script src="tests.js"></script>
 <script>
 (function () {
-  const D = window.DotTree, T = window.DotTreeTests;
-  const P = "net.jones.phone";
+  const D = window.DotTree, S = window.DotTreeShowcase, T = window.DotTreeTests;
+  const P = S.PREFIX;
+  const W = 32, H = 18;
+  const PALETTE = [[255,80,80],[110,220,120],[90,140,255],[255,210,70],[240,240,240],[0,0,0]];
+  const ROUTES = ["earpiece", "speaker", "bluetooth"];
+  let color = PALETTE[0];
+  let lastSeq = 0;
+  let vecShape = null;
 
-  // ---------- live test suite ----------
-  function renderResults(results) {
-    const box = document.getElementById("tests");
-    box.innerHTML = "";
-    let passed = 0;
-    for (const r of results) {
-      const el = document.createElement("div");
-      el.className = "test " + (r.ok ? "ok" : "fail");
-      el.innerHTML = '<span class="mark">' + (r.ok ? "ok" : "FAIL") + "</span>" +
-        '<span class="name"></span>' + (r.ok ? "" : '<span class="msg"></span>');
-      el.querySelector(".name").textContent = r.name;
-      if (!r.ok) el.querySelector(".msg").textContent = " → " + r.error;
-      box.appendChild(el);
-      if (r.ok) passed++;
+  const show = new S.Showcase();
+  const room = show.resolver.node("net.jones.home.ground.livingroom");
+  const ctx = document.getElementById("scr").getContext("2d");
+  const pctx = document.getElementById("photo").getContext("2d");
+
+  function esc(s) { const d = document.createElement("div"); d.textContent = String(s); return d.innerHTML; }
+
+  function logLine(e) {
+    const el = document.createElement("div");
+    el.className = "line";
+    const res = e.result;
+    const resText = (res !== null && typeof res === "object") ? JSON.stringify(res) : esc(res);
+    const cls = String(res).startsWith("ERR") ? "err" : "ok";
+    el.innerHTML = '<span class="t">' + e.ts + '</span> <span class="src-' + e.source + '">' + e.source +
+      '</span> <span class="op">' + e.op + '</span> <span class="addr">' + esc(e.address) +
+      '</span> → <span class="' + cls + '">' + resText + '</span>';
+    const log = document.getElementById("log");
+    log.appendChild(el);
+    while (log.children.length > 400) log.removeChild(log.firstChild);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function xy(s) { const p = String(s).split("."); return [+p[0] || 0, +p[1] || 0]; }
+
+  function drawVector(vecList) {
+    const objs = Object.entries(vecList)
+      .map(([addr, o]) => [+(addr.split(".").pop()), o])
+      .filter(([, o]) => o && o.visible === "true" && o.shape && o.shape !== "none")
+      .sort((a, b) => (+a[1].z || 0) - (+b[1].z || 0));
+    for (const [, o] of objs) {
+      const rgb = String(o.color || "255.255.255").split(".");
+      ctx.strokeStyle = ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+      ctx.lineWidth = Math.max(0.2, (+o.width || 1) / 3);
+      const [ax, ay] = xy(o.at);
+      if (o.shape === "circle") {
+        ctx.beginPath(); ctx.arc(ax, ay, Math.max(0.3, +o.r || 1), 0, Math.PI * 2); ctx.stroke();
+      } else if (o.shape === "rect") {
+        const [w, h] = xy(o.size);
+        ctx.strokeRect(ax - w / 2, ay - h / 2, w, h);
+      } else if (o.shape === "line") {
+        const [tx, ty] = xy(o.to);
+        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(tx, ty); ctx.stroke();
+      } else if (o.shape === "text") {
+        ctx.font = "4px monospace";
+        ctx.fillText(String(o.text || ""), ax, ay);
+      }
     }
-    const summary = document.getElementById("summary");
-    summary.textContent = passed === results.length
-      ? "ALL TESTS PASSED (" + passed + "/" + results.length + ") — resolver + DotStream verified in this browser"
-      : "TESTS FAILED (" + passed + "/" + results.length + " passed)";
-    summary.className = passed === results.length ? "pass" : "fail";
   }
-  function runSuite() {
-    document.getElementById("summary").textContent = "running…";
-    setTimeout(() => renderResults(T.runAll()), 10);
+
+  function render() {
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+    const px = show.resolver.read(P + ".screen.pixel.*.*.color");
+    for (const [addr, val] of Object.entries(px || {})) {
+      const seg = addr.split(".");
+      const x = +seg[seg.length - 2], y = +seg[seg.length - 1];
+      const rgb = String(val).split(".");
+      if (rgb.length >= 3 && x < W && y < H) {
+        ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+    drawVector(show.resolver.read(P + ".screen.vec.obj.*") || {});
+
+    document.getElementById("mic").textContent = show.resolver.read(P + ".audio.mic.level") + " dB";
+    document.getElementById("batt").textContent = show.resolver.read(P + ".power.battery.level") + " %";
+    document.getElementById("accel").textContent = String(show.resolver.read(P + ".sensor.accel.reading"));
+    document.getElementById("route").textContent = show.resolver.read(P + ".audio.route");
+    document.getElementById("permig").textContent = "granted = " +
+      show.resolver.read(P + '.android.perms.app."com.instagram".cam.granted');
+    const sf = show.resolver.read(P + ".screen.vec.stream.stats.frames");
+    const sd = show.resolver.read(P + ".screen.vec.stream.stats.dropped");
+    const sr = show.resolver.read(P + ".screen.vec.stream.stats.ratio");
+    document.getElementById("streamstats").textContent = `frames=${sf} dropped=${sd} ratio=${sr}`;
+    document.getElementById("scrbtn").className =
+      show.resolver.read(P + ".screen.on") === "true" ? "on" : "";
+
+    for (const e of show.since(lastSeq)) { lastSeq = Math.max(lastSeq, e.seq); logLine(e); }
   }
-  document.getElementById("rerun").onclick = runSuite;
-  runSuite();
+
+  document.getElementById("scr").addEventListener("click", ev => {
+    const rect = ev.target.getBoundingClientRect();
+    const x = Math.min(W - 1, Math.floor((ev.clientX - rect.left) / rect.width * W));
+    const y = Math.min(H - 1, Math.floor((ev.clientY - rect.top) / rect.height * H));
+    if (vecShape) { placeVec(x, y); return; }
+    show.write(`${P}.screen.pixel.${x}.${y}.color.${color.join(".")}`);
+  });
+
+  function placeVec(x, y) {
+    const vecList = show.resolver.read(P + ".screen.vec.obj.*") || {};
+    const id = Object.keys(vecList).map(a => +a.split(".").pop())
+      .filter(i => i > 0 && (!vecList[`${P}.screen.vec.obj.${i}`] || vecList[`${P}.screen.vec.obj.${i}`].visible !== "true"))
+      .sort((a, b) => a - b)[0];
+    if (id === undefined) return;
+    const base = `${P}.screen.vec.obj.${id}`;
+    show.write(`${base}.shape.${vecShape}`);
+    show.write(`${base}.color.${color.join(".")}`);
+    if (vecShape === "circle") { show.write(`${base}.at.${x}.${y}`); show.write(`${base}.r.6`); }
+    if (vecShape === "rect")   { show.write(`${base}.at.${x}.${y}`); show.write(`${base}.size.12.8`); }
+    if (vecShape === "line")   { show.write(`${base}.from.${x}.${y}`); show.write(`${base}.to.${Math.min(W-1,x+9)}.${Math.min(H-1,y+5)}`); }
+    if (vecShape === "text")   { show.write(`${base}.at.${x}.${y}`); }
+    show.write(`${base}.visible.true`);
+  }
+
+  document.querySelectorAll("button[data-shape]").forEach(btn => {
+    btn.onclick = () => {
+      if (vecShape === btn.dataset.shape) { vecShape = null; btn.className = ""; return; }
+      vecShape = btn.dataset.shape;
+      document.querySelectorAll("button[data-shape]").forEach(b => b.className = "");
+      btn.className = "on";
+    };
+  });
+
+  document.getElementById("vechide").onclick = () => show.write(`${P}.screen.vec.obj.*.visible.false`);
+
+  document.getElementById("streammode").onclick = () => {
+    const addr = P + ".screen.vec.stream.mode";
+    const cur = show.resolver.read(addr);
+    show.write(addr + "." + (cur === "live" ? "off" : "live"));
+  };
+  document.getElementById("resync").onclick = () => show.write(P + ".screen.vec.stream.resync.request");
+
+  const bri = document.getElementById("bri");
+  bri.addEventListener("change", () => {
+    show.write(`${P}.screen.brightness.${bri.value}`);
+    document.getElementById("brival").textContent = bri.value;
+  });
+
+  document.getElementById("fill").onclick = () => show.write(`${P}.screen.pixel.*.*.color.0.0.0`);
+
+  document.getElementById("scrbtn").onclick = () => {
+    const cur = show.resolver.read(P + ".screen.on");
+    show.write(P + ".screen.on." + (cur === "true" ? "false" : "true"));
+  };
+
+  document.getElementById("rot").onclick = () => {
+    const cur = show.resolver.read(P + ".screen.rotation");
+    const states = ["auto", "portrait", "landscape"];
+    show.write(P + ".screen.rotation." + states[(states.indexOf(cur) + 1) % states.length]);
+  };
+
+  document.getElementById("capture").onclick = () => {
+    const r = show.write(P + ".cam.back.capture.photo");
+    if (r.ok) drawPhoto(String(show.resolver.read(P + ".cam.back.capture.last.data")));
+  };
+
+  function drawPhoto(data) {
+    let seed = 0;
+    for (const c of String(data)) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
+    let s = seed || 1;
+    const rnd = () => (s = (s * 1103515245 + 12345) >>> 0) / 4294967296;
+    for (let x = 0; x < 64; x++) for (let y = 0; y < 36; y++) {
+      const v = rnd();
+      pctx.fillStyle = `rgb(${40 + v * 180 | 0},${60 + v * 160 | 0},${90 + v * 150 | 0})`;
+      pctx.fillRect(x, y, 1, 1);
+    }
+  }
+
+  const toggle = addr => () => {
+    const cur = show.resolver.read(addr);
+    if (cur !== undefined) show.write(addr + "." + (cur === "true" ? "false" : "true"));
+  };
+  document.getElementById("torch").onclick = toggle(P + ".cam.back.torch");
+  document.getElementById("camon").onclick = toggle(P + ".cam.back.on");
+  document.getElementById("mute").onclick = toggle(P + ".audio.mic.mute");
+
+  document.getElementById("routenext").onclick = () => {
+    const cur = show.resolver.read(P + ".audio.route");
+    show.write(P + ".audio.route." + ROUTES[(ROUTES.indexOf(cur) + 1) % ROUTES.length]);
+  };
+
+  document.getElementById("permtoggle").onclick = () => {
+    const addr = P + '.android.perms.app."com.instagram".cam.granted';
+    const cur = show.resolver.read(addr);
+    show.write(addr + "." + (cur === "true" ? "false" : "true"));
+  };
+
+  const pal = document.getElementById("palette");
+  PALETTE.forEach((c, i) => {
+    const sw = document.createElement("div");
+    sw.className = "sw" + (i === 0 ? " sel" : "");
+    sw.style.background = `rgb(${c.join(",")})`;
+    sw.onclick = () => { color = c; document.querySelectorAll(".sw").forEach(s => s.classList.remove("sel")); sw.classList.add("sel"); };
+    pal.appendChild(sw);
+  });
 
   // ---------- playground ----------
-  const resolver = new D.Resolver();
-  D.buildHome(resolver);
-  D.buildPhone(resolver);
-  const room = resolver.node("net.jones.home.ground.livingroom");
+  function doOp(op, address) {
+    const out = document.getElementById("result");
+    address = (address !== undefined ? address : document.getElementById("addr").value).trim();
+    if (!address) { out.textContent = "type an address first"; return; }
+    let text, isError = false;
+    try {
+      const scope = address.startsWith("net.") ? null : [room];
+      const value = op === "READ" ? show.resolver.read(address, scope) : show.resolver.write(address, scope);
+      text = JSON.stringify(value, null, 2);
+      show.emit("web", op, address, value);
+    } catch (e) {
+      text = "ERR " + e.message;
+      isError = true;
+      show.emit("web", op, address, "ERR " + e.message);
+    }
+    out.textContent = op + " " + address + "\n" + text;
+    render();
+  }
+
+  document.getElementById("doRead").onclick = () => doOp("READ");
+  document.getElementById("doWrite").onclick = () => doOp("WRITE");
+  document.getElementById("addr").addEventListener("keydown", e => { if (e.key === "Enter") doOp("READ"); });
 
   const EXAMPLES = [
     ["light on",        "net.jones.home.ground.livingroom.light.ceiling.on.true", "write"],
@@ -195,55 +417,50 @@
     ["screen meta",     "net.jones.phone.screen.meta", "read"],
     ["bad address",     "net.jones.phone.screen.pixel.99.99.color.0.0.0", "write"],
   ];
-
   const chips = document.getElementById("chips");
   for (const [label, address, op] of EXAMPLES) {
     const chip = document.createElement("span");
     chip.className = "chip";
     chip.textContent = label;
-    chip.onclick = () => { document.getElementById("addr").value = address; doOp(op, address); };
+    chip.onclick = () => { document.getElementById("addr").value = address; doOp(op.toUpperCase(), address); };
     chips.appendChild(chip);
   }
 
-  function esc(s) { const d = document.createElement("div"); d.textContent = String(s); return d.innerHTML; }
-
-  function logLine(op, address, outcome, isError) {
-    const log = document.getElementById("log");
-    const el = document.createElement("div");
-    el.className = "line";
-    const ts = new Date().toLocaleTimeString();
-    el.innerHTML = '<span class="t">' + ts + "</span> <span class='op'>" + op +
-      "</span> " + esc(address) + " → " + (isError ? '<span class="err">' : '<span class="ok">') +
-      esc(outcome) + "</span>";
-    log.appendChild(el);
-    while (log.children.length > 60) log.removeChild(log.firstChild);
-    log.scrollTop = log.scrollHeight;
-  }
-
-  function doOp(op, address) {
-    const out = document.getElementById("result");
-    address = (address !== undefined ? address : document.getElementById("addr").value).trim();
-    if (!address) { out.textContent = "type an address first"; return; }
-    let text, isError = false;
-    try {
-      const scope = address.startsWith("net.") ? null : [room];
-      const value = op === "READ" ? resolver.read(address, scope) : resolver.write(address, scope);
-      text = JSON.stringify(value, null, 2);
-    } catch (e) {
-      text = "ERR " + e.message;
-      isError = true;
+  // ---------- live test suite ----------
+  function renderResults(results) {
+    const box = document.getElementById("tests");
+    box.innerHTML = "";
+    let passed = 0;
+    for (const r of results) {
+      const el = document.createElement("div");
+      el.className = "test " + (r.ok ? "ok" : "fail");
+      el.innerHTML = '<span class="mark">' + (r.ok ? "ok" : "FAIL") + "</span>" +
+        '<span class="name"></span>' + (r.ok ? "" : '<span class="msg"></span>');
+      el.querySelector(".name").textContent = r.name;
+      if (!r.ok) el.querySelector(".msg").textContent = " → " + r.error;
+      box.appendChild(el);
+      if (r.ok) passed++;
     }
-    out.textContent = op + " " + address + "\n" + text;
-    logLine(op, address, text.split("\n")[0], isError);
+    const summary = document.getElementById("summary");
+    summary.textContent = passed === results.length
+      ? "ALL TESTS PASSED (" + passed + "/" + results.length + ") — resolver + DotStream + showcase verified in this browser"
+      : "TESTS FAILED (" + passed + "/" + results.length + " passed)";
+    summary.className = passed === results.length ? "pass" : "fail";
   }
+  function runSuite() {
+    document.getElementById("summary").textContent = "running…";
+    setTimeout(() => renderResults(T.runAll()), 10);
+  }
+  document.getElementById("rerun").onclick = runSuite;
+  runSuite();
 
-  document.getElementById("doRead").onclick = () => doOp("READ");
-  document.getElementById("doWrite").onclick = () => doOp("WRITE");
-  document.getElementById("addr").addEventListener("keydown", e => {
-    if (e.key === "Enter") doOp("READ");
-  });
+  // ---------- loops ----------
+  show.write(P + ".screen.pixel.16.9.color.255.210.70");
+  setInterval(() => { try { show.pump(Date.now()); } catch (e) {} }, 50);
+  render();
+  setInterval(render, 300);
 
-  logLine("BOOT", "playground tree", "net.jones.home + net.jones.phone built in memory", false);
+  window.__dotree = show;
 })();
 </script>
 </body>

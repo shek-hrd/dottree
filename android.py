@@ -13,7 +13,9 @@ def _add(parent, name):
 
 
 def build_phone(resolver, owner="jones"):
-    phone = _add(_add(resolver.root("net"), owner), "phone")
+    net = resolver.root("net")
+    owner_node = net.children.get(owner) or _add(net, owner)
+    phone = owner_node.children.get("phone") or _add(owner_node, "phone")
 
     screen = _add(phone, "screen")
     screen.choice("on", ("true", "false"), default="true")

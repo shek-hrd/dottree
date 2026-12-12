@@ -113,8 +113,11 @@ def module_body(path, strip_main=False):
 def old_cli_section(path):
     with open(path, "r", encoding="utf-8") as f:
         text = f.read()
-    marker = "# ======================================================================\n# 5. Self-test"
-    return text[text.index(marker):]
+    for marker in ("# ======================================================================\n# 6. Self-test",
+                   "# ======================================================================\n# 5. Self-test"):
+        if marker in text:
+            return text[text.index(marker):]
+    raise ValueError("self-test section not found in " + path)
 
 
 def main():
@@ -147,7 +150,8 @@ def main():
     )
     old_head = "# 5. Self-test, demo, CLI"
     new_head = "# 6. Self-test, demo, CLI"
-    cli = cli.replace(old_head, new_head, 1)
+    if old_head in cli:
+        cli = cli.replace(old_head, new_head, 1)
     parts.append("\n\n" + cli)
 
     out_path = os.path.join(base, "dottree_all.py")

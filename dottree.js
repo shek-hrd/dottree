@@ -312,7 +312,9 @@
   }
 
   function buildPhone(resolver, owner = "jones") {
-    const phone = addChild(addChild(resolver.root("net"), owner), "phone");
+    const net = resolver.root("net");
+    const ownerNode = net.children[owner] || addChild(net, owner);
+    const phone = ownerNode.children.phone || addChild(ownerNode, "phone");
 
     const screen = addChild(phone, "screen");
     screen.choice("on", ["true", "false"], "true");
@@ -459,12 +461,14 @@
   function buildHome(resolver, owner = "jones") {
     const net = resolver.root("net");
     const ownerNode = net.children[owner] || net.branch(owner);
-    const home = ownerNode.branch("home");
-    const room = home.branch("ground").branch("livingroom");
-    const ceiling = room.branch("light").branch("ceiling");
+    const home = ownerNode.children.home || ownerNode.branch("home");
+    const ground = home.children.ground || home.branch("ground");
+    const room = ground.children.livingroom || ground.branch("livingroom");
+    const light = room.children.light || room.branch("light");
+    const ceiling = light.children.ceiling || light.branch("ceiling");
     ceiling.meta = { type: "light.dimmable", firmware: "2.4.1" };
-    ceiling.choice("on", ["true", "false"], "true");
-    ceiling.leaf("brightness", [0, 100]);
+    if (!ceiling.children.on) ceiling.choice("on", ["true", "false"], "true");
+    if (!ceiling.children.brightness) ceiling.leaf("brightness", [0, 100]);
     return room;
   }
 

@@ -958,7 +958,9 @@ def _add(parent, name):
 
 
 def build_phone(resolver, owner="jones"):
-    phone = _add(_add(resolver.root("net"), owner), "phone")
+    net = resolver.root("net")
+    owner_node = net.children.get(owner) or _add(net, owner)
+    phone = owner_node.children.get("phone") or _add(owner_node, "phone")
 
     screen = _add(phone, "screen")
     screen.choice("on", ("true", "false"), default="true")
@@ -1639,6 +1641,26 @@ def _selftest():
             hub.stop()
             Handler.hub = None
 
+
+    def test_vector_streaming():
+        r = Resolver()
+        build_phone(r)
+        assert r.read(P + ".screen.vec.stream.mode") == "live"
+        sim = Simulator(r)
+        sim.stream = DotStream(ttl_ms=1000)
+        frame, _, _ = sim._frame(100.0)
+        now = int(time.time() * 1000)
+        packet = sim.stream.send(frame, now)
+        assert packet["k"] == 1
+        sim._deliver(packet, now + 10)
+        obj = r.read(P + ".screen.vec.obj.0")
+        assert obj["visible"] == "true" and obj["shape"] == "circle"
+        sim._tick(sim._config())
+        assert int(r.read(P + ".screen.vec.stream.stats.frames")) >= 1
+        dropped_addr = P + ".screen.vec.stream.stats.dropped"
+        assert r.read(dropped_addr) is not None
+
+    check("vector streaming", test_vector_streaming)
 
     def test_vector_streaming():
         r = Resolver()

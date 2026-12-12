@@ -452,11 +452,12 @@ RESPONSE  = OK SP JSON CRLF / ERR SP REASON CRLF / BYE CRLF</code></pre>
   <details id="http">
     <summary><span class="num">14</span>HTTP showcase — the live console<span class="chev">▶</span></summary>
     <div class="body">
-      <p>The full interactive showcase runs <b>live on this site</b>:
-      <a href="showcase.html">showcase.html</a> — a simulated phone whose animation streams through
-      DotStream with jitter and ~6% deliberately late delivery, pixel canvas, vector tools, camera,
-      mic, permissions, stream stats, and a console showing every web- and device-side operation in
-      the background. The identical showcase also runs from a Python backend:
+      <p>The whole experience runs <b>live on this site</b> as one practical screen:
+      <a href="index.html">index.html</a> — the live test suite, the address playground, a simulated
+      phone whose animation streams through DotStream with jitter and ~6% deliberately late delivery,
+      pixel canvas, vector tools, camera, mic, permissions, stream stats, and a console showing every
+      web- and device-side operation in the background — all sharing one address space. The identical
+      showcase also runs from a Python backend:
       <code>python3 dottree_all.py serve</code> → <code>http://127.0.0.1:8765</code>.</p>
       <div class="scroll"><table>
         <tr><th>Endpoint</th><th>Method</th><th>Returns</th></tr>
@@ -501,7 +502,7 @@ RESPONSE  = OK SP JSON CRLF / ERR SP REASON CRLF / BYE CRLF</code></pre>
       <div class="scroll"><table>
         <tr><th>Runtime</th><th>Files</th><th>Tests</th></tr>
         <tr><td>Python (reference)</td><td><code>dottree.py</code> · <code>stream.py</code> · <code>android.py</code> · <code>wire.py</code> · <code>server.py</code> · <code>dottree_all.py</code> (single-file build)</td><td>67 — <code>python3 -m unittest test_dottree test_e2e test_stream</code>; <code>python3 dottree_all.py selftest</code> → 7</td></tr>
-        <tr><td>JavaScript (this site)</td><td><code>dottree.js</code> · <code>tests.js</code></td><td>13 — <code>node tests.js</code> or the live suite above</td></tr>
+        <tr><td>JavaScript (this site)</td><td><code>dottree.js</code> · <code>tests.js</code></td><td>17 — <code>node tests.js</code> or the live suite above, plus 25 page checks via <code>node page_test.js</code></td></tr>
         <tr><td>Kotlin (device)</td><td><code>android-app/app/src/main/java/net/jones/dottree/*</code></td><td>on-device against the gateway</td></tr>
       </table></div>
       <p>The JavaScript port is 1:1 with the Python reference — grammar, node kinds, scope

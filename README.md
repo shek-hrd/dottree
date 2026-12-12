@@ -58,8 +58,9 @@ The single file `dottree_all.py` contains the whole system. The modular layout:
 | `server.py` | HTTP showcase backend: page + `/dot` + `/log` + `/stream` console feed |
 | `stream.py` | DotStream: multidimensional vector delta compression, keyframes, TTL drops |
 | `web/index.html` | Interactive page: pixel canvas, vector tools, camera, mic, permissions, stream stats, live console |
-| `index.html` + `dottree.js` + `tests.js` | GitHub Pages live test site: browser-side JS port of the resolver and DotStream with the test suite and an address playground |
-| `showcase.html` + `showcase.js` | Full interactive showcase, entirely client-side: simulated phone streaming through DotStream, pixel canvas, vector display, live console |
+| `index.html` + `dottree.js` + `showcase.js` + `tests.js` | GitHub Pages one practical screen: browser-side JS port of the resolver and DotStream, live test suite, address playground, simulated phone showcase, and a shared background console |
+| `showcase.html` | Redirect stub to `index.html` (kept for old links) |
+| `page_test.js` | Headless smoke test of the combined page: runs its real inline script against a fake DOM and drives every control |
 | `android-app/` | Android APK project binding the same addresses to real device APIs |
 
 Open the showcase and click around — every click becomes a plain dotted address
@@ -68,12 +69,16 @@ appears in the same console.
 
 ## Live test site (GitHub Pages)
 
-The repo root is published as a static site: it loads `dottree.js`, a 1:1
-JavaScript port of the resolver core and DotStream codec, runs the 16-test
-suite live in the visitor's browser, and offers an interactive playground
-against an in-memory `net.jones.home` + `net.jones.phone` tree. The same
-suite runs headless with `node tests.js`. `showcase.html` is the complete
-device showcase (simulator + DotStream + console) running fully client-side.
+The repo root is published as a static site: one practical screen combining
+everything. It loads `dottree.js`, a 1:1 JavaScript port of the resolver core
+and DotStream codec, runs the test suite live in the visitor's browser, offers
+an interactive playground against an in-memory `net.jones.home` +
+`net.jones.phone` tree, and shows the full device showcase (simulator +
+DotStream + pixel canvas + vector display) — all sharing one console that logs
+every web- and device-side operation in the background. The same suite runs
+headless with `node tests.js`; the page itself is smoke-tested headless with
+`node page_test.js` (25 checks driving the real inline script through a fake
+DOM).
 
 ## Android test app
 
@@ -88,7 +93,8 @@ display. Build: `cd android-app && ./gradlew assembleDebug`.
 
 ```bash
 python3 -m unittest test_dottree test_e2e test_stream   # 67 tests, all layers
-node tests.js                                           # 16 browser-site tests
+node tests.js                                           # 17 browser-site tests
+node page_test.js                                       # 25 combined-page smoke checks
 ```
 
 Loopback only: the showcase server binds `127.0.0.1` and never exposes anything
