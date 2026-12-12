@@ -89,15 +89,13 @@
   details.rules summary:hover { color:#e8ecf5; }
   details.rules .facts { padding:2px 14px 12px; font-size:11.5px; line-height:1.8; color:#8b93a7; }
   details.rules code { color:#e0a458; }
-  details.checklist { margin-top:10px; border:1px solid #1c2130; border-radius:8px; background:#0b0d12; }
-  details.checklist summary { cursor:pointer; padding:8px 12px; font-size:11.5px; color:#8b93a7; list-style:none; }
-  details.checklist summary::-webkit-details-marker { display:none; }
-  details.checklist summary:hover { color:#e8ecf5; }
-  details.checklist ul { padding:2px 14px 12px 14px; margin:0; font-size:11.5px; line-height:1.8; color:#8b93a7; list-style:none; }
-  details.checklist li.done { color:#9fd7a4; }
-  details.checklist li.done::before { content:"✔ "; }
-  details.checklist li.todo::before { content:"□ "; color:#e0a458; }
-  details.checklist code { color:#e0a458; }
+  .checklist { margin-top:10px; border:1px solid #1c2130; border-radius:8px; background:#0b0d12; }
+  .checklist .checkhead { padding:8px 12px; font-size:11.5px; color:#e0a458; border-bottom:1px solid #1c2130; }
+  .checklist ul { padding:2px 14px 12px 14px; margin:0; font-size:11.5px; line-height:1.8; color:#8b93a7; list-style:none; }
+  .checklist li.done { color:#9fd7a4; }
+  .checklist li.done::before { content:"✔ "; }
+  .checklist li.todo::before { content:"□ "; color:#e0a458; }
+  .checklist code { color:#e0a458; }
   @media (max-width: 940px) {
     main { grid-template-columns: 1fr;
            grid-template-areas: "phone" "console" "tests" "play"; padding:12px; }
@@ -193,8 +191,8 @@
     <div id="summary">running…</div>
     <div id="tests"></div>
     <div class="row"><button id="rerun">re-run all tests</button></div>
-    <details class="checklist" id="checklist">
-      <summary>independent APK runner — full implementation checklist (no Android SDK)</summary>
+    <div class="checklist" id="checklist">
+      <div class="checkhead">independent APK runner — full implementation checklist (no Android SDK)</div>
       <ul>
         <li class="done" id="ck-engine">engine pure Python from scratch — resolver + DotStream + device tree (67 tests)</li>
         <li class="done" id="ck-assets">whole live system bundles offline inside the APK (assets = this site)</li>
@@ -210,7 +208,7 @@
         <li class="todo" id="ck-hardware">hardware bindings verified on device (torch, sensors, haptics, telephony)</li>
         <li class="todo" id="ck-play">Play "certified" signing — account/console step, not code</li>
       </ul>
-    </details>
+    </div>
   </section>
 </main>
 <script src="dottree.js"></script>

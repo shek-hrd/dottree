@@ -349,8 +349,10 @@ step("terminal reaches the remote screen through DotStream", () => {
 });
 
 step("APK runner checklist present with done and pending items", () => {
-  const block = html.match(/<details class="checklist"[\s\S]*?<\/details>/);
-  assert(block, "no checklist details panel in index.html");
+  const block = html.match(/<div class="checklist"[\s\S]*?<\/ul>\s*<\/div>/);
+  assert(block, "no checklist panel in index.html");
+  assert(!block[0].includes("<details"), "checklist must be visible, not collapsed in a <details>");
+  assert(block[0].includes("checkhead"), "checklist header missing");
   const items = (block[0].match(/<li /g) || []);
   assert(items.length >= 10, "checklist too short: " + items.length);
   const done = (block[0].match(/li class="done"/g) || []).length;
