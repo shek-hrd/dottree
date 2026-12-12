@@ -64,6 +64,7 @@ The single file `dottree_all.py` contains the whole system. The modular layout:
 | `apkg.py` | Independent APK runner toolkit, pure Python from scratch: AXML encoder, DEX writer, RSA/X.509/PKCS#7 crypto, v1 JAR signing, APK Signature Scheme v2 (PSS + PKCS#1 whole-file signature), zip assembly, verifier |
 | `test_apkg.py` | 33 unit tests for the APK packer (AXML round trip, dex audit, crypto, PSS interop with openssl, signatures, tamper detection) |
 | `dot-tree.apk` | The built deliverable: signed 38.5 KB APK (v1 + v2 signatures, targetSdk 30) that runs the whole live system offline in a WebView |
+| `tools/apksig-check/` | Validate `dot-tree.apk` with the official Android apksig verifier on a plain JDK |
 | `android-app/` | Android APK project binding the same addresses to real device APIs |
 
 Open the showcase and click around — every click becomes a plain dotted address
@@ -115,10 +116,20 @@ adb install dot-tree.apk             # sideload (uninstall older builds first:
 ```
 
 targetSdk 30 / minSdk 21: the v2 whole-file signature satisfies Android 11+'s
-requirement, and v1 covers Android 6 and older. The full remaining checklist
-(device install test, native on-device engine, hardware bindings, Play
-certification) lives on the site's checklist panel and in the
-[wiki](wiki.html), section 17.
+requirement, and v1 covers Android 6 and older.
+
+**Verified with Google's own verifier.** `tools/apksig-check/` runs the APK
+through apksig 8.5.2 — the official Android signature library, the same code
+path the package installer uses — on a plain JDK:
+
+```
+verified = true   v1 scheme = true   v2 scheme = true   signer = CN=DotTree
+```
+
+Zero errors, zero warnings, across API 21 (Android 5) through 34 (Android 14);
+a byte-flipped copy is rejected. The full remaining checklist (device install
+test, native on-device engine, hardware bindings, Play certification) lives on
+the site's checklist panel and in the [wiki](wiki.html), section 17.
 
 ## Android test app
 

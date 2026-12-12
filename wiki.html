@@ -553,6 +553,14 @@ RESPONSE  = OK SP JSON CRLF / ERR SP REASON CRLF / BYE CRLF</code></pre>
         <code>CERT.SF</code>; <code>targetSdk 30</code>, so Android 11+ accepts the APK.</li>
       </ul>
       <h3>Verification, no SDK involved</h3>
+      <p><b>Google's own verifier accepts the APK.</b> <code>tools/apksig-check</code>
+      runs <code>dot-tree.apk</code> through apksig 8.5.2 — the official Android APK
+      signature library, the same code path the package installer uses — on a plain
+      JDK: <b>verified, v1 + v2, zero errors and zero warnings, API 21 through 34</b>,
+      signer <code>CN=DotTree</code>. A byte-flipped copy is rejected. With the package
+      format and both signature schemes already accepted by Google's implementation,
+      the only thing left unproven about a device install is the physical sideload
+      itself.</p>
       <p><code>python3 apkg.py verify dot-tree.apk</code> re-checks zip CRCs, required
       entries, recomputed MANIFEST/SF digests, the v1 PKCS#7 signature, the v2 signing
       block (location, algorithm order, both signatures, chunked digest, signer
@@ -560,10 +568,11 @@ RESPONSE  = OK SP JSON CRLF / ERR SP REASON CRLF / BYE CRLF</code></pre>
       13 ok lines. 33 unit tests cover the AXML round trip, dex tables, crypto round
       trips, PSS interop and tamper detection (flipping a byte in the entries, the
       central directory, or the signature itself is caught). Every signature is also
-      verified by an independent implementation: <code>openssl dgst</code> accepts both
-      the PSS and PKCS#1 signatures, and <code>openssl smime -verify</code> accepts the
-      v1 PKCS#7. Keys are generated fresh per build: uninstall an older install before
-      sideloading a new build, since the signature changes.</p>
+      verified by independent implementations: <code>openssl dgst</code> accepts both
+      the PSS and PKCS#1 signatures, <code>openssl smime -verify</code> accepts the
+      v1 PKCS#7, and apksig (above) accepts the whole package. Keys are generated fresh
+      per build: uninstall an older install before sideloading a new build, since the
+      signature changes.</p>
       <h3>Remaining checklist</h3>
       <ul>
         <li>install test on a real device (<code>adb install dot-tree.apk</code>)</li>
