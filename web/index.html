@@ -70,6 +70,9 @@
       <button id="mute">audio.mic.mute</button></div>
     <div class="row"><span class="label">audio.route</span><span class="val" id="route">–</span>
       <button id="routenext">next route</button></div>
+    <div class="row"><span class="label">vec.stream</span><span class="val" id="streamstats">–</span>
+      <button id="streammode">stream.mode live/off</button>
+      <button id="resync">stream.resync</button></div>
     <div class="row"><span class="label">power.battery</span><span class="val" id="batt">–</span></div>
     <div class="row"><span class="label">sensor.accel</span><span class="val" id="accel">–</span></div>
     <div class="row"><span class="label">perm instagram</span><span class="val" id="permig">–</span>
@@ -190,6 +193,12 @@ async function loop() {
     if (batt.ok) document.getElementById("batt").textContent = batt.result + " %";
     const acc = await read(P + ".sensor.accel.reading");
     if (acc.ok) document.getElementById("accel").textContent = String(acc.result);
+    const sf = await read(P + ".screen.vec.stream.stats.frames");
+    const sd = await read(P + ".screen.vec.stream.stats.dropped");
+    const sr = await read(P + ".screen.vec.stream.stats.ratio");
+    if (sf.ok && sd.ok && sr.ok)
+      document.getElementById("streamstats").textContent =
+        `frames=${sf.result} dropped=${sd.result} ratio=${sr.result}`;
     const route = await read(P + ".audio.route");
     if (route.ok) document.getElementById("route").textContent = route.result;
     const perm = await read(P + '.android.perms.app."com.instagram".cam.granted');
@@ -233,6 +242,13 @@ document.querySelectorAll("button[data-shape]").forEach(btn => {
 });
 
 document.getElementById("vechide").onclick = () => write(`${P}.screen.vec.obj.*.visible.false`);
+
+document.getElementById("streammode").onclick = async () => {
+  const addr = P + ".screen.vec.stream.mode";
+  const cur = await read(addr);
+  await write(addr + "." + (cur.result === "live" ? "off" : "live"));
+};
+document.getElementById("resync").onclick = () => write(P + ".screen.vec.stream.resync.request");
 
 const bri = document.getElementById("bri");
 bri.addEventListener("change", async () => {

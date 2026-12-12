@@ -11,21 +11,29 @@ part of the address, relative scopes, wildcards, and five reserved extensions
 This file contains the complete system:
 
   - Resolver core          parse / resolve / read / write  (SPEC.md semantics)
-  - Android device tree    screen (pixel + vector) / cam / audio / sensor / radio /
+  - DotStream              multidimensional vector delta compression with
+                           keyframes and drop-late timing (PROTOCOL.md §6)
+  - Android device tree    screen (pixel + vector + stream) / cam / audio /
+                           sensor / radio / telephony / haptic / notif / input /
                            power / android.perms, plus a live device simulator
   - DotWire protocol       line protocol over TCP (SCOPE / READ / WRITE / BYE)
-  - HTTP showcase          serves the interactive web page and a /dot + /log API
-                           with a console feed of every web- and device-side write
+  - HTTP showcase          serves the interactive web page and a /dot + /log +
+                           /stream API with a console feed of every web- and
+                           device-side operation
   - Self-test              end-to-end checks across all layers
+
+The matching Android test app lives in android-app/ (see its README).
 
 Usage:
     python3 dottree_all.py selftest          run the built-in end-to-end checks
     python3 dottree_all.py serve [port]      showcase on http://127.0.0.1:8765
+    python3 dottree_all.py demo              light demo transcript
 
 Address examples:
     net.jones.phone.screen.pixel.10.5.color.255.80.0     set one pixel
     net.jones.phone.screen.pixel.*.*.color.0.0.0         clear the screen
     net.jones.phone.screen.vec.obj.7.at.16.9             move a vector object
+    net.jones.phone.screen.vec.stream.stats.dropped      stream statistics
     net.jones.phone.cam.back.capture.photo               take a photo (a state)
     net.jones.phone.android.perms.app."com.instagram".cam.granted.true
 """
@@ -116,6 +124,9 @@ PAGE_HTML = r"""
       <button id="mute">audio.mic.mute</button></div>
     <div class="row"><span class="label">audio.route</span><span class="val" id="route">–</span>
       <button id="routenext">next route</button></div>
+    <div class="row"><span class="label">vec.stream</span><span class="val" id="streamstats">–</span>
+      <button id="streammode">stream.mode live/off</button>
+      <button id="resync">stream.resync</button></div>
     <div class="row"><span class="label">power.battery</span><span class="val" id="batt">–</span></div>
     <div class="row"><span class="label">sensor.accel</span><span class="val" id="accel">–</span></div>
     <div class="row"><span class="label">perm instagram</span><span class="val" id="permig">–</span>
@@ -236,6 +247,12 @@ async function loop() {
     if (batt.ok) document.getElementById("batt").textContent = batt.result + " %";
     const acc = await read(P + ".sensor.accel.reading");
     if (acc.ok) document.getElementById("accel").textContent = String(acc.result);
+    const sf = await read(P + ".screen.vec.stream.stats.frames");
+    const sd = await read(P + ".screen.vec.stream.stats.dropped");
+    const sr = await read(P + ".screen.vec.stream.stats.ratio");
+    if (sf.ok && sd.ok && sr.ok)
+      document.getElementById("streamstats").textContent =
+        `frames=${sf.result} dropped=${sd.result} ratio=${sr.result}`;
     const route = await read(P + ".audio.route");
     if (route.ok) document.getElementById("route").textContent = route.result;
     const perm = await read(P + '.android.perms.app."com.instagram".cam.granted');
@@ -279,6 +296,13 @@ document.querySelectorAll("button[data-shape]").forEach(btn => {
 });
 
 document.getElementById("vechide").onclick = () => write(`${P}.screen.vec.obj.*.visible.false`);
+
+document.getElementById("streammode").onclick = async () => {
+  const addr = P + ".screen.vec.stream.mode";
+  const cur = await read(addr);
+  await write(addr + "." + (cur.result === "live" ? "off" : "live"));
+};
+document.getElementById("resync").onclick = () => write(P + ".screen.vec.stream.resync.request");
 
 const bri = document.getElementById("bri");
 bri.addEventListener("change", async () => {
@@ -692,8 +716,233 @@ class Resolver:
 def _render(segments):
     return ".".join(val for _, val in segments)
 
+
 # ======================================================================
-# 2. Android device tree + simulator
+# 2. DotStream — real-time vector streaming
+# ======================================================================
+
+"""DotStream - real-time multidimensional vector streaming over dotted addresses.
+
+A frame is a multidimensional vector snapshot: {object_id: {property: value}}
+where values are the same verbatim dot-tuples used everywhere in DotTree
+(e.g. "16.9" is a 2-D point, "255.80.0" is a 3-D color). Compression is
+change-based: only properties that changed since the last delivered frame are
+put on the wire, and dot-tuple values are split into per-dimension integers
+quantized to a configurable step. Delivery is time-bounded: every packet
+carries its timestamp and a TTL; a receiver that sees a packet too late drops
+it and asks for a keyframe instead of rendering stale geometry.
+"""
+
+import json
+
+DEFAULT_TTL_MS = 120
+DEFAULT_KEY_INTERVAL = 30
+DEFAULT_QUANTIZE = 1
+MAX_KEY_INTERVAL = 240
+
+
+def _dims(value):
+    parts = str(value).split(".")
+    try:
+        dims = [float(p) for p in parts]
+    except ValueError:
+        return None
+    if any(d < 0 for d in dims):
+        return None
+    return dims
+
+
+def _fmt(d):
+    if abs(d - round(d)) < 1e-9:
+        return str(int(round(d)))
+    return ("%.2f" % d).rstrip("0").rstrip(".")
+
+
+def _join(dims):
+    return ".".join(_fmt(d) for d in dims)
+
+
+def _pack_bytes(payload):
+    return len(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
+
+
+class StreamStats:
+    def __init__(self):
+        self.frames = 0
+        self.keys = 0
+        self.deltas = 0
+        self.dropped = 0
+        self.resyncs = 0
+        self.bytes_raw = 0
+        self.bytes_wire = 0
+
+    @property
+    def ratio(self):
+        if self.bytes_raw == 0:
+            return 1.0
+        return round(self.bytes_wire / self.bytes_raw, 3)
+
+    def as_dict(self):
+        return {
+            "frames": self.frames,
+            "keys": self.keys,
+            "deltas": self.deltas,
+            "dropped": self.dropped,
+            "resyncs": self.resyncs,
+            "bytes_raw": self.bytes_raw,
+            "bytes_wire": self.bytes_wire,
+            "ratio": self.ratio,
+        }
+
+
+class DotStreamEncoder:
+    """Encodes multidimensional vector frames into time-bounded packets."""
+
+    def __init__(self, key_interval=DEFAULT_KEY_INTERVAL, ttl_ms=DEFAULT_TTL_MS,
+                 quantize=DEFAULT_QUANTIZE):
+        self.key_interval = max(1, int(key_interval))
+        self.ttl_ms = max(1, int(ttl_ms))
+        self.quantize = max(1, int(quantize))
+        self.state = {}
+        self.frames_since_key = 0
+        self.stats = StreamStats()
+        self.request_key = False
+
+    def configure(self, key_interval=None, ttl_ms=None, quantize=None):
+        if key_interval is not None:
+            self.key_interval = max(1, int(key_interval))
+        if ttl_ms is not None:
+            self.ttl_ms = max(1, int(ttl_ms))
+        if quantize is not None:
+            self.quantize = max(1, int(quantize))
+
+    def encode(self, frame, now_ms):
+        full = self._normalize(frame)
+        raw = {obj: dict(props) for obj, props in full.items()}
+        self.stats.frames += 1
+        self.stats.bytes_raw += _pack_bytes(raw)
+
+        self.frames_since_key += 1
+        force_key = (self.request_key or not self.state
+                     or self.frames_since_key >= self.key_interval)
+        self.request_key = False
+
+        if force_key:
+            payload = full
+            key = 1
+            self.stats.keys += 1
+            self.frames_since_key = 0
+        else:
+            payload = {}
+            for obj, props in full.items():
+                old = self.state.get(obj)
+                if old is None:
+                    payload[obj] = props
+                    continue
+                changed = {p: v for p, v in props.items() if old.get(p) != v}
+                if changed:
+                    payload[obj] = changed
+            if not payload:
+                self.state = raw
+                return None
+            key = 0
+            self.stats.deltas += 1
+
+        packet = {"t": int(now_ms), "ttl": self.ttl_ms, "k": key, "d": payload}
+        self.stats.bytes_wire += _pack_bytes(packet)
+        self.state = raw
+        return packet
+
+    def _normalize(self, frame):
+        out = {}
+        for obj, props in frame.items():
+            norm = {}
+            for prop, value in props.items():
+                dims = _dims(value)
+                if dims is not None and len(dims) > 1:
+                    norm[prop] = [int(round(d / self.quantize)) for d in dims]
+                else:
+                    norm[prop] = value
+            out[str(obj)] = norm
+        return out
+
+
+class DotStreamDecoder:
+    """Decodes packets, enforcing delivery timing; late packets are dropped."""
+
+    def __init__(self, quantize=DEFAULT_QUANTIZE):
+        self.quantize = max(1, int(quantize))
+        self.state = {}
+        self.stats = StreamStats()
+        self.request_key = False
+
+    def decode(self, packet, now_ms):
+        if packet is None:
+            return None
+        if int(now_ms) > packet["t"] + packet["ttl"]:
+            self.stats.dropped += 1
+            self.request_key = True
+            self.stats.resyncs += 1
+            return None
+        self.stats.frames += 1
+        if packet["k"] == 1:
+            self.state = {obj: self._restore(props) for obj, props in packet["d"].items()}
+        else:
+            for obj, props in packet["d"].items():
+                self.state.setdefault(obj, {}).update(self._restore(props))
+        return self.state
+
+    def _restore(self, payload):
+        out = {}
+        for prop, value in payload.items():
+            if isinstance(value, list):
+                out[prop] = _join(d * self.quantize for d in value)
+            else:
+                out[prop] = value
+        return out
+
+
+class DotStream:
+    """One streaming channel: encoder at the device, decoder at the receiver."""
+
+    def __init__(self, key_interval=DEFAULT_KEY_INTERVAL, ttl_ms=DEFAULT_TTL_MS,
+                 quantize=DEFAULT_QUANTIZE):
+        self.encoder = DotStreamEncoder(key_interval, ttl_ms, quantize)
+        self.decoder = DotStreamDecoder(quantize)
+
+    def configure(self, key_interval=None, ttl_ms=None, quantize=None):
+        self.encoder.configure(key_interval, ttl_ms, quantize)
+        if quantize is not None:
+            self.decoder.quantize = max(1, int(quantize))
+
+    def send(self, frame, now_ms):
+        packet = self.encoder.encode(frame, now_ms)
+        self.decoder.request_key = self.decoder.request_key or self.encoder.request_key
+        return packet
+
+    def receive(self, packet, now_ms):
+        state = self.decoder.decode(packet, now_ms)
+        if self.decoder.request_key:
+            self.encoder.request_key = True
+            self.decoder.request_key = False
+        self._adapt()
+        return state
+
+    def _adapt(self):
+        enc = self.encoder.stats
+        dec = self.decoder.stats
+        if enc.frames >= 20 and dec.dropped / enc.frames > 0.1:
+            self.encoder.key_interval = max(2, self.encoder.key_interval // 2)
+            enc.frames = 0
+            dec.dropped = 0
+
+    def stats(self):
+        return {"send": self.encoder.stats.as_dict(),
+                "recv": self.decoder.stats.as_dict()}
+
+
+# ======================================================================
+# 3. Android device tree + simulator
 # ======================================================================
 
 import math
@@ -717,6 +966,9 @@ def build_phone(resolver, owner="jones"):
     screen.choice("rotation", ("auto", "portrait", "landscape"), default="auto")
     screen.choice("darkmode", ("true", "false"), default="false")
     screen.leaf("refresh", schema=(30, 120)).set(60)
+    screen.leaf("width").set(32)
+    screen.leaf("height").set(18)
+    screen.leaf("density").set(160)
     screen.acl = {"read": ["*"], "write": ["net.jones.phone", "android.systemui"]}
     grid = _add(screen, "pixel")
     for x in range(32):
@@ -741,11 +993,26 @@ def build_phone(resolver, owner="jones"):
         obj.add(obj.leaf("z")).set(1)
         obj.add(obj.choice("visible", ("true", "false"), default="false"))
 
+    stream = _add(vec, "stream")
+    stream.choice("mode", ("live", "off"), default="live")
+    stream.leaf("fps", schema=(1, 60)).set(2)
+    stream.leaf("ttl").set(120)
+    stream.leaf("quantize").set(1)
+    stream.branch("key").leaf("interval").set(30)
+    stream.choice("resync", ("request",), default="request")
+    stats = stream.branch("stats")
+    for name in ("frames", "deltas", "dropped", "resyncs"):
+        stats.leaf(name).set(0)
+    stats.branch("bytes").leaf("raw").set(0)
+    stats.children["bytes"].leaf("wire").set(0)
+    stats.leaf("ratio").set(1)
+
     cam = _add(phone, "cam")
     back = _add(cam, "back")
     back.choice("on", ("true", "false"), default="false")
     back.choice("torch", ("true", "false"), default="false")
     back.leaf("zoom", schema=(1.0, 8.0)).set(1.0)
+    back.leaf("fps", schema=(1, 60)).set(30)
     back.branch("focus").choice("mode", ("auto", "macro", "continuous"), default="auto")
     capture = back.branch("capture")
     capture.choice("photo", ("start",), default="start")
@@ -768,6 +1035,13 @@ def build_phone(resolver, owner="jones"):
     accel = _add(sensor, "accel")
     accel.leaf("reading").set("0.00.0.00.-9.81")
     accel.leaf("rate", schema=(1, 200)).set(50)
+    gyro = _add(sensor, "gyro")
+    gyro.leaf("reading").set("0.0.0")
+    gyro.leaf("rate", schema=(1, 200)).set(50)
+    _add(sensor, "proximity").leaf("cm").set(8)
+    _add(sensor, "light").leaf("lux").set(120)
+    _add(sensor, "pressure").leaf("hpa").set(1013.25)
+    _add(sensor, "orientation").leaf("reading").set("0.0.0")
     gps = _add(sensor, "gps")
     gps.choice("on", ("true", "false"), default="true")
     _add(gps, "location").leaf("lat").set(52.3712)
@@ -779,11 +1053,42 @@ def build_phone(resolver, owner="jones"):
     home_net = _add(wifi, "home-5g")
     home_net.choice("connected", ("true", "false"), default="true")
     home_net.meta.update({"ssid": "home-5g", "band": "5GHz"})
+    bt = _add(radio, "bt")
+    bt.choice("on", ("true", "false"), default="true")
+    bt.choice("connected", ("true", "false"), default="false")
+    bt.meta.update({"transport": "BLE"})
+    nfc = _add(radio, "nfc")
+    nfc.choice("on", ("true", "false"), default="false")
+    nfc.meta.update({"mode": "reader"})
+
+    telephony = _add(phone, "telephony")
+    telephony.choice("state", ("idle", "ringing", "offhook"), default="idle")
+    telephony.leaf("signal", schema=(0, 4)).set(3)
+    telephony.choice("data", ("on", "off"), default="on")
+
+    haptic = _add(phone, "haptic")
+    haptic.leaf("intensity", schema=(0, 100)).set(50)
+    haptic.choice("vibrate", ("start",), default="start")
+
+    notif = _add(phone, "notif")
+    notif.leaf("count").set(0)
+    notif.choice("sound", ("on", "off"), default="on")
+    notif.choice("clear", ("start",), default="start")
+
+    user_input = _add(phone, "input")
+    touch = _add(user_input, "touch")
+    touch.leaf("x").set(0)
+    touch.leaf("y").set(0)
+    touch.choice("down", ("true", "false"), default="false")
+    user_input.choice("back", ("press",), default="press")
+
+    _add(phone, "clipboard").leaf("text").set("")
 
     power = _add(phone, "power")
     power.branch("battery").leaf("level", schema=(0, 100)).set(87)
     power.choice("charging", ("fast", "slow", "off"), default="off")
     power.choice("saver", ("true", "false"), default="false")
+    power.choice("usb", ("connected", "disconnected"), default="disconnected")
 
     android = _add(phone, "android")
     apps = _add(_add(android, "perms"), "app")
@@ -801,6 +1106,9 @@ class Simulator:
         self.resolver = resolver
         self.hub = hub
         self.prefix = prefix
+        self.stream = DotStream()
+        self._last_dropped = 0
+        self._resync_seen = 0
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
 
@@ -811,16 +1119,43 @@ class Simulator:
         self._stop.set()
         self._thread.join(timeout=2)
 
+    def _config(self):
+        p = self.prefix
+        r = self.resolver
+        return {
+            "mode": r.read(p + ".screen.vec.stream.mode"),
+            "fps": max(1, min(60, int(r.read(p + ".screen.vec.stream.fps") or 2))),
+            "ttl": max(1, int(r.read(p + ".screen.vec.stream.ttl") or 120)),
+            "key": max(1, int(r.read(p + ".screen.vec.stream.key.interval") or 30)),
+            "quantize": max(1, int(r.read(p + ".screen.vec.stream.quantize") or 1)),
+        }
+
     def _run(self):
-        while not self._stop.wait(1.0):
+        while not self._stop.wait(0.05):
             try:
-                self._tick()
+                cfg = self._config()
+                interval = 1.0 / cfg["fps"]
+                now = time.monotonic()
+                if not hasattr(self, "_next_tick"):
+                    self._next_tick = now
+                if now < self._next_tick:
+                    continue
+                self._next_tick = now + interval
+                self._tick(cfg)
             except Exception:
                 pass
 
-    def _tick(self):
+    def _tick(self, cfg):
         p = self.prefix
-        self._animate()
+        self.stream.configure(key_interval=cfg["key"], ttl_ms=cfg["ttl"],
+                              quantize=cfg["quantize"])
+        self._check_resync()
+        if cfg["mode"] == "live":
+            self._animate_stream()
+        else:
+            self._animate_direct()
+        self._write_stream_stats()
+
         muted = self.resolver.read(p + ".audio.mic.mute") == "true"
         level = 0.0 if muted else round(random.uniform(8, 55), 1)
         self.resolver.write(p + ".audio.mic.level." + str(level))
@@ -830,27 +1165,101 @@ class Simulator:
         self.resolver.node(p + ".sensor.accel.reading").set(accel)
         self._emit("WRITE", p + ".sensor.accel.reading", accel)
 
+        self.resolver.node(p + ".sensor.gyro.reading").set(
+            "%.2f.%.2f.%.2f" % (random.uniform(-1, 1), random.uniform(-1, 1), random.uniform(-1, 1)))
+        self.resolver.node(p + ".sensor.light.lux").set(round(random.uniform(50, 300), 1))
+        self.resolver.node(p + ".telephony.signal").set(random.randint(1, 4))
+
         battery = self.resolver.node(p + ".power.battery.level")
         if random.random() < 0.15 and battery.value > 5:
             battery.set(battery.value - 1)
             self._emit("WRITE", p + ".power.battery.level", battery.value)
 
-    def _animate(self):
+    def _check_resync(self):
+        p = self.prefix
+        node = self.resolver.node(p + ".screen.vec.stream.resync")
+        if len(node.events) > self._resync_seen:
+            self._resync_seen = len(node.events)
+            self.stream.encoder.request_key = True
+
+    def _frame(self, t):
         addr = self.prefix + ".screen.vec.obj.0"
-        t = time.time()
-        if not getattr(self, "_vec_init", False):
-            self.resolver.write(addr + ".shape.circle")
-            self.resolver.write(addr + ".color.255.80.0")
-            self.resolver.write(addr + ".width.2")
-            self._vec_init = True
         x = 16 + int(round(12 * math.sin(t / 2.0)))
         y = 9 + int(round(6 * math.cos(t / 3.0)))
-        self.resolver.write(addr + ".at." + str(x) + "." + str(y))
-        self._emit("WRITE", addr + ".at", "%d.%d" % (x, y))
         radius = 4 + int(round(2 * abs(math.sin(t / 1.5))))
-        self.resolver.write(addr + ".r." + str(radius))
-        self._emit("WRITE", addr + ".r", radius)
+        return {
+            "0": {
+                "shape": "circle",
+                "color": "255.80.0",
+                "width": "2",
+                "z": "1",
+                "visible": "true",
+                "at": "%d.%d" % (x, y),
+                "r": str(radius),
+            }
+        }, x, y
+
+    def _animate_stream(self):
+        now_ms = int(time.time() * 1000)
+        frame, _, _ = self._frame(now_ms / 1000.0)
+        packet = self.stream.send(frame, now_ms)
+        if packet is None:
+            return
+        jitter = random.random()
+        if jitter < 0.06:
+            delivered_at = now_ms + packet["ttl"] + 5
+        else:
+            delivered_at = now_ms + int(jitter * 30)
+        self._deliver(packet, delivered_at)
+
+    def _deliver(self, packet, now_ms):
+        if self.hub is not None:
+            self.hub.receive_stream(packet, now_ms)
+        else:
+            state = self.stream.receive(packet, now_ms)
+            self._apply_state(state)
+
+    def _apply_state(self, state):
+        if not state:
+            return
+        p = self.prefix
+        for obj_id, props in state.items():
+            for prop, value in props.items():
+                addr = "%s.screen.vec.obj.%s.%s.%s" % (p, obj_id, prop, value)
+                try:
+                    self.resolver.write(addr)
+                except Exception:
+                    pass
+
+    def _animate_direct(self):
+        addr = self.prefix + ".screen.vec.obj.0"
+        t = time.time()
+        frame, x, y = self._frame(t)
+        self.resolver.write(addr + ".shape.circle")
+        self.resolver.write(addr + ".color." + frame["0"]["color"])
+        self.resolver.write(addr + ".width." + frame["0"]["width"])
+        self.resolver.write(addr + ".at." + frame["0"]["at"])
+        self.resolver.write(addr + ".r." + frame["0"]["r"])
         self.resolver.write(addr + ".visible.true")
+
+    def _write_stream_stats(self):
+        p = self.prefix
+        send = self.stream.encoder.stats
+        if self.hub is not None:
+            recv = self.hub.stream.decoder.stats
+        else:
+            recv = self.stream.decoder.stats
+        r = self.resolver
+        r.write(p + ".screen.vec.stream.stats.frames." + str(send.frames))
+        r.write(p + ".screen.vec.stream.stats.deltas." + str(send.deltas))
+        r.write(p + ".screen.vec.stream.stats.resyncs." + str(recv.resyncs))
+        r.write(p + ".screen.vec.stream.stats.dropped." + str(recv.dropped))
+        r.write(p + ".screen.vec.stream.stats.bytes.raw." + str(send.bytes_raw))
+        r.write(p + ".screen.vec.stream.stats.bytes.wire." + str(send.bytes_wire))
+        r.write(p + ".screen.vec.stream.stats.ratio." + str(send.ratio))
+        if recv.dropped != self._last_dropped:
+            self._last_dropped = recv.dropped
+            self._emit("STREAM", p + ".screen.vec.stream.stats.dropped", recv.dropped)
 
     def _emit(self, op, address, result):
         if self.hub is not None:
@@ -863,8 +1272,9 @@ class Simulator:
         self._emit("WRITE", self.prefix + ".cam.back.capture.last.data", data)
         return data
 
+
 # ======================================================================
-# 3. DotWire protocol
+# 4. DotWire protocol
 # ======================================================================
 
 import json
@@ -966,8 +1376,9 @@ class DotWireClient:
             pass
         self._socket.close()
 
+
 # ======================================================================
-# 4. HTTP showcase
+# 5. HTTP showcase
 # ======================================================================
 
 import json
@@ -978,6 +1389,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 
+PAGE_PATH = "web/index.html"
+
+try:
+    PAGE_HTML
+except NameError:
+    with open(PAGE_PATH, "r", encoding="utf-8") as _f:
+        PAGE_HTML = _f.read()
 
 
 class Hub:
@@ -987,6 +1405,8 @@ class Hub:
         self.events = deque(maxlen=500)
         self.seq = 0
         self.lock = threading.Lock()
+        self.stream = DotStream()
+        self.stream_log = deque(maxlen=60)
         self.simulator = Simulator(self.resolver, self)
         self.simulator.start()
 
@@ -1008,6 +1428,31 @@ class Hub:
     def since(self, seq):
         with self.lock:
             return [e for e in self.events if e["seq"] > seq]
+
+    def receive_stream(self, packet, now_ms=None):
+        if now_ms is None:
+            now_ms = int(time.time() * 1000)
+        self.stream_log.append(packet)
+        state = self.stream.receive(packet, now_ms)
+        if state:
+            prefix = self.simulator.prefix
+            for obj_id, props in state.items():
+                for prop, value in props.items():
+                    try:
+                        self.resolver.write(
+                            "%s.screen.vec.obj.%s.%s.%s" % (prefix, obj_id, prop, value))
+                    except DotTreeError:
+                        pass
+        return state
+
+    def stream_snapshot(self):
+        return {
+            "packets": list(self.stream_log),
+            "stats": {
+                "device": self.simulator.stream.encoder.stats.as_dict(),
+                "receiver": self.stream.decoder.stats.as_dict(),
+            },
+        }
 
     def dot(self, op, address, source="web"):
         try:
@@ -1038,10 +1483,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
         if url.path == "/":
-            self._send(200, PAGE_HTML.encode("utf-8"), "text/html; charset=utf-8")
+            with open(PAGE_PATH, "rb") as f:
+                self._send(200, f.read(), "text/html; charset=utf-8")
         elif url.path == "/log":
             since = int(parse_qs(url.query).get("since", ["0"])[0])
             self._send(200, {"events": self.hub.since(since)})
+        elif url.path == "/stream":
+            self._send(200, self.hub.stream_snapshot())
         elif url.path == "/snapshot":
             self._send(200, {"prefix": "net.jones.phone", "width": 32, "height": 18})
         else:
@@ -1064,9 +1512,21 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+def main():
+    hub = Hub()
+    Handler.hub = hub
+    server = ThreadingHTTPServer(("127.0.0.1", 8765), Handler)
+    print("DotTree Android showcase -> http://127.0.0.1:8765")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        hub.stop()
+
 
 # ======================================================================
-# 5. Self-test, demo, CLI
+# 6. Self-test, demo, CLI
 # ======================================================================
 
 def _selftest():
@@ -1179,6 +1639,26 @@ def _selftest():
             hub.stop()
             Handler.hub = None
 
+
+    def test_vector_streaming():
+        r = Resolver()
+        build_phone(r)
+        assert r.read(P + ".screen.vec.stream.mode") == "live"
+        sim = Simulator(r)
+        sim.stream = DotStream(ttl_ms=1000)
+        frame, _, _ = sim._frame(100.0)
+        now = int(time.time() * 1000)
+        packet = sim.stream.send(frame, now)
+        assert packet["k"] == 1
+        sim._deliver(packet, now + 10)
+        obj = r.read(P + ".screen.vec.obj.0")
+        assert obj["visible"] == "true" and obj["shape"] == "circle"
+        sim._tick(sim._config())
+        assert int(r.read(P + ".screen.vec.stream.stats.frames")) >= 1
+        dropped_addr = P + ".screen.vec.stream.stats.dropped"
+        assert r.read(dropped_addr) is not None
+
+    check("vector streaming", test_vector_streaming)
     check("parse invariants", test_parse_invariants)
     check("resolution + lights", test_resolution_and_lights)
     check("phone subsystems", test_phone_subsystems)

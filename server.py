@@ -7,8 +7,15 @@ from urllib.parse import urlparse, parse_qs
 
 from android import Simulator, build_phone
 from dottree import DotTreeError, Resolver
+from stream import DotStream
 
 PAGE_PATH = "web/index.html"
+
+try:
+    PAGE_HTML
+except NameError:
+    with open(PAGE_PATH, "r", encoding="utf-8") as _f:
+        PAGE_HTML = _f.read()
 
 
 class Hub:
@@ -18,6 +25,8 @@ class Hub:
         self.events = deque(maxlen=500)
         self.seq = 0
         self.lock = threading.Lock()
+        self.stream = DotStream()
+        self.stream_log = deque(maxlen=60)
         self.simulator = Simulator(self.resolver, self)
         self.simulator.start()
 
@@ -39,6 +48,31 @@ class Hub:
     def since(self, seq):
         with self.lock:
             return [e for e in self.events if e["seq"] > seq]
+
+    def receive_stream(self, packet, now_ms=None):
+        if now_ms is None:
+            now_ms = int(time.time() * 1000)
+        self.stream_log.append(packet)
+        state = self.stream.receive(packet, now_ms)
+        if state:
+            prefix = self.simulator.prefix
+            for obj_id, props in state.items():
+                for prop, value in props.items():
+                    try:
+                        self.resolver.write(
+                            "%s.screen.vec.obj.%s.%s.%s" % (prefix, obj_id, prop, value))
+                    except DotTreeError:
+                        pass
+        return state
+
+    def stream_snapshot(self):
+        return {
+            "packets": list(self.stream_log),
+            "stats": {
+                "device": self.simulator.stream.encoder.stats.as_dict(),
+                "receiver": self.stream.decoder.stats.as_dict(),
+            },
+        }
 
     def dot(self, op, address, source="web"):
         try:
@@ -74,6 +108,8 @@ class Handler(BaseHTTPRequestHandler):
         elif url.path == "/log":
             since = int(parse_qs(url.query).get("since", ["0"])[0])
             self._send(200, {"events": self.hub.since(since)})
+        elif url.path == "/stream":
+            self._send(200, self.hub.stream_snapshot())
         elif url.path == "/snapshot":
             self._send(200, {"prefix": "net.jones.phone", "width": 32, "height": 18})
         else:

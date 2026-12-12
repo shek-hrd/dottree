@@ -65,7 +65,39 @@ space, `=`, `?`, or `&`.
 << BYE
 ```
 
-## 6. DNS binding (worldwide deployment path)
+## 6. DotStream — real-time vector transport
+
+Interactive I/O (the vector display, telemetry-like inputs) uses **DotStream**,
+change-based multidimensional compression with timing semantics. A packet is one
+line of JSON and can ride any DotWire channel or the HTTP `/stream` feed:
+
+```
+{"t": 1700000000123, "ttl": 120, "k": 0, "d": {"0": {"at": [17, 9]}}}
+```
+
+| Field | Meaning |
+|---|---|
+| `t` | sender timestamp, ms |
+| `ttl` | delivery deadline: receiver must apply before `t + ttl` |
+| `k` | 1 = keyframe (full snapshot), 0 = delta (changed properties only) |
+| `d` | `{object_id: {property: value}}`; dot-tuple values travel as per-dimension arrays |
+
+Rules:
+
+- **Late is dropped.** If a receiver sees a packet past its deadline it discards
+  it and requests a keyframe — stale geometry is never rendered.
+- **Keyframe cadence.** Every `screen.vec.stream.key.interval` frames, on
+  `screen.vec.stream.resync`, or after any drop, the next packet is a keyframe.
+- **Nothing changed → nothing sent.** Delta compression is against the last
+  *delivered* frame.
+- **Loss adaptation.** Under sustained loss the encoder halves the key interval.
+- **Configuration and statistics are addresses** under `screen.vec.stream.*`
+  (`mode`, `fps`, `ttl`, `key.interval`, `quantize`, `resync`, `stats.*`).
+
+The same packet format carries any multidimensional remote input/output — the
+vector display is the first consumer, not a special case.
+
+## 7. DNS binding (worldwide deployment path)
 
 The reference resolver service is authoritative for its zone. For internet-wide
 deployment the root-first address maps onto DNS by label reversal:

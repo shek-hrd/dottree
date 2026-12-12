@@ -10,6 +10,8 @@ net.jones.phone.screen.pixel.*.*.color.0.0.0                clear the screen
 net.jones.phone.screen.vec.obj.7.at.16.9                    move a vector object
 net.jones.phone.cam.back.capture.photo                      take a photo (a state)
 net.jones.phone.android.perms.app."com.instagram".cam.granted.true
+net.jones.phone.telephony.signal.4                          set signal bars
+net.jones.phone.haptic.vibrate                              fire the vibrator
 ```
 
 ## How it works
@@ -29,6 +31,12 @@ net.jones.phone.android.perms.app."com.instagram".cam.granted.true
 - **No draw API, no command API:** a property write *is* the render instruction;
   a command is just a transient state. Device-driven and user-driven changes are
   indistinguishable in `.events`.
+- **DotStream — real-time vector streaming:** the display list (and any remote
+  input/output flow) is streamed with change-based multidimensional delta
+  compression, keyframes, and drop-late timing: packets carry `t` + `ttl`, late
+  packets are discarded and a keyframe is requested instead of rendering stale
+  geometry. The stream config and its statistics are ordinary addresses under
+  `screen.vec.stream.*`.
 
 Full rules: [SPEC.md](SPEC.md) · wire protocol: [PROTOCOL.md](PROTOCOL.md)
 
@@ -47,16 +55,28 @@ The single file `dottree_all.py` contains the whole system. The modular layout:
 | `dottree.py` | Resolver core: grammar, resolution, read/write semantics |
 | `android.py` | Android device tree (pixel + vector screen, cam, audio, sensors, radio, power, permissions) + live device simulator |
 | `wire.py` | DotWire line protocol over TCP: `SCOPE` / `READ` / `WRITE` / `BYE` |
-| `server.py` | HTTP showcase backend: page + `/dot` + `/log` console feed |
-| `web/index.html` | Interactive page: pixel canvas, vector tools, camera, mic, permissions, live console |
+| `server.py` | HTTP showcase backend: page + `/dot` + `/log` + `/stream` console feed |
+| `stream.py` | DotStream: multidimensional vector delta compression, keyframes, TTL drops |
+| `web/index.html` | Interactive page: pixel canvas, vector tools, camera, mic, permissions, stream stats, live console |
+| `android-app/` | Android APK project binding the same addresses to real device APIs |
 
 Open the showcase and click around — every click becomes a plain dotted address
-write, and the phone's own simulator activity appears in the same console.
+write, and the phone's own simulator activity (including its DotStream frames)
+appears in the same console.
+
+## Android test app
+
+`android-app/` is a valid Gradle project (AGP 8.5.2, Kotlin, no dependencies)
+whose manifest requests the full permission set; the app maps the same relative
+addresses onto real Android APIs (`AudioManager`, `CameraManager` torch,
+`SensorManager`, `BatteryManager`, `TelephonyManager`, `Vibrator`, clipboard,
+Wi-Fi/Bluetooth/NFC state) and renders the gateway's DotStream feed as a remote
+display. Build: `cd android-app && ./gradlew assembleDebug`.
 
 ## Tests
 
 ```bash
-python3 -m unittest test_dottree test_e2e   # 45 tests, all layers
+python3 -m unittest test_dottree test_e2e test_stream   # 67 tests, all layers
 ```
 
 Loopback only: the showcase server binds `127.0.0.1` and never exposes anything

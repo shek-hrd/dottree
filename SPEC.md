@@ -1,6 +1,6 @@
 # DotTree — A Worldwide Dotted Addressing Architecture
 **Working name:** DotTree
-**Status:** Draft v0.1
+**Status:** Draft v0.2 — adds DotStream real-time vector streaming and the full Android address space
 **Audience:** Any AI or engineer implementing or interacting with the system.
 
 ---
@@ -14,7 +14,9 @@ strings, no key/value syntax, no other characters.
 
 The value of a thing is part of its address: `…light.ceiling.on.true` asserts the state
 "on". Reading and writing use the **identical address**. The whole system — discovery,
-introspection, control — is done by naming.
+introspection, control — is done by naming. Real-time media (the vector display and any
+remote input/output stream) rides on **DotStream**: change-based multidimensional delta
+compression with keyframes and drop-late timing semantics (§8).
 
 The tree is rooted in DNS: the head of an absolute address is a public domain label
 (`com`, `net`, `org`, …), written root-first, so ownership, delegation, and caching
@@ -230,7 +232,82 @@ The screen has two compositing layers under one node: the raster
 - Device-driven animation is just the device writing the same addresses — a
   bouncing circle and a user moving a shape are indistinguishable in `.events`.
 
-## 9. Design test (applies to every future rule)
+### Streaming the display list: DotStream (`screen.vec.stream`)
+
+Writing every property every frame would flood `.events` and the wire. The
+vector display list therefore has a real-time transport that is still pure
+addressing: **DotStream**.
+
+A frame is a multidimensional vector snapshot — `{object_id: {property: value}}`
+where values are the same verbatim dot-tuples (`"16.9"` is a 2-D point,
+`"255.80.0"` is a 3-D color). One character still separates everything; the
+transport just stops re-sending what did not change.
+
+- **Change-based compression.** Only properties that changed since the last
+  delivered frame are put on the wire, and dot-tuple values are split into
+  per-dimension integers quantized to a configurable step (`at.16.9` →
+  `[16, 9]`). A frame with no changes sends nothing at all.
+- **Keyframes.** Every `key.interval` frames (or on request) a full snapshot
+  (`k: 1`) is sent so late joiners and post-loss receivers resynchronize.
+- **Timing, not retransmission.** Every packet carries `t` (ms) and `ttl` (ms).
+  A receiver that sees a packet past its deadline **drops it** — stale geometry
+  is never rendered — and the next packet is automatically a keyframe. Real-time
+  media semantics: an old position is worthless; skip it, resync.
+- **Adaptive.** Under sustained loss the encoder halves `key.interval` (more
+  keyframes) so receivers recover faster.
+- **The configuration is addresses.** `screen.vec.stream.mode` (live/off),
+  `.fps`, `.ttl`, `.key.interval`, `.quantize`, `.resync` (command), and
+  `.stats.{frames,deltas,dropped,resyncs,bytes.raw,bytes.wire,ratio}` are
+  ordinary readable/writable nodes — the stream is administered with the same
+  naming system it serves.
+- Decoded state lands back on the tree: the receiver applies each delivered
+  property as a plain write (`screen.vec.obj.0.at.17.9`), so renderers, logs,
+  and `.events` cannot tell a streamed frame from a direct write.
+
+## 9. Full Android address space
+
+`build_phone` materializes the whole profile. Every subsystem of a typical
+Android system has a head address under the device root (`net.<owner>.phone`):
+
+| Address (relative) | Kind | Meaning |
+|---|---|---|
+| `screen.on`, `.rotation`, `.darkmode` | Choice | display power / orientation / theme |
+| `screen.brightness`, `.refresh` | Leaf (range) | backlight 0–100, Hz 30–120 |
+| `screen.width`, `.height`, `.density` | Leaf | display metrics |
+| `screen.pixel.<x>.<y>.color` | Leaf | raster layer, dot-decimal RGB |
+| `screen.vec.obj.<id>.*` | VObject | vector display list (§8) |
+| `screen.vec.stream.*` | Mixed | DotStream transport config + stats (§8) |
+| `cam.back.on`, `.torch`, `.zoom`, `.fps` | Choice/Leaf | camera power, flash, zoom, rate |
+| `cam.back.focus.mode` | Choice | auto / macro / continuous |
+| `cam.back.capture.photo` | Command (state `start`) | transient trigger |
+| `cam.back.capture.last.data` | Leaf | result of the last capture |
+| `cam.front.on` | Choice | front camera |
+| `audio.mic.mute`, `.gain`, `.level` | Choice/Leaf | microphone |
+| `audio.speaker.volume` | Leaf (range) | speaker 0–100 |
+| `audio.route` | Choice | earpiece / speaker / bluetooth |
+| `sensor.accel.reading`, `.rate` | Leaf | 3-D tuple, verbatim, with negatives |
+| `sensor.gyro.reading`, `.rate` | Leaf | 3-D rotation rate |
+| `sensor.light.lux`, `.proximity.cm`, `.pressure.hpa`, `.orientation.reading` | Leaf | environment sensors |
+| `sensor.gps.on`, `.location.lat`, `.location.lon` | Choice/Leaf | location |
+| `radio.wifi.on`, `.home-5g.connected` | Choice | WLAN, per-network state |
+| `radio.bt.on`, `.connected` | Choice | Bluetooth |
+| `radio.nfc.on` | Choice | NFC reader mode |
+| `telephony.state`, `.signal`, `.data` | Choice/Leaf | call state, bars 0–4, data |
+| `haptic.intensity`, `.vibrate` | Leaf/Command | vibrator |
+| `notif.count`, `.sound`, `.clear` | Leaf/Choice | notifications |
+| `input.touch.x`, `.y`, `.down` | Leaf/Choice | touch surface as addresses |
+| `input.back` | Command (state `press`) | navigation key |
+| `clipboard.text` | Leaf | system clipboard |
+| `power.battery.level`, `.charging`, `.saver`, `.usb` | Leaf/Choice | power |
+| `android.perms.app."<pkg>".{cam,mic,location}.granted` | Choice | runtime permissions, quoted package |
+
+Every node carries the five reserved extensions (`.meta .schema .status
+.events .acl`); `screen.acl` demonstrates Android's permission model expressed
+as addresses (`write: ["net.jones.phone", "android.systemui"]`). The
+`android-app/` APK binds the same relative addresses to the real Android APIs
+on a physical handset.
+
+## 10. Design test (applies to every future rule)
 
 > A stranger with only the name must be able to reach the thing, and a local user
 > must be able to say less because their context already knows — **without ever
