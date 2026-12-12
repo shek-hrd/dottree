@@ -13,6 +13,12 @@
   const D = (typeof module !== "undefined" && module.exports) ? require("./dottree.js") : root.DotTree;
   const P = "net.jones.phone";
 
+  function valueSegment(value) {
+    const s = String(value);
+    if (/^[0-9]+(\.[0-9]+)*$/.test(s) || /^[A-Za-z][A-Za-z0-9_-]*$/.test(s)) return s;
+    return '"' + s.replace(/"/g, "'") + '"';
+  }
+
   class Showcase {
     constructor() {
       this.resolver = new D.Resolver();
@@ -138,20 +144,33 @@
       const x = 16 + Math.round(12 * Math.sin(t / 2.0));
       const y = 9 + Math.round(6 * Math.cos(t / 3.0));
       const radius = 4 + Math.round(2 * Math.abs(Math.sin(t / 1.5)));
-      return {
-        frame: {
-          "0": {
-            shape: "circle",
-            color: "255.80.0",
-            width: "2",
-            z: "1",
-            visible: "true",
-            at: x + "." + y,
-            r: String(radius),
-          },
+      const frame = {
+        "0": {
+          shape: "circle",
+          color: "255.80.0",
+          width: "2",
+          z: "1",
+          visible: "true",
+          at: x + "." + y,
+          r: String(radius),
         },
-        x, y,
       };
+      for (let i = 1; i <= 8; i++) {
+        let text = "";
+        try {
+          text = String(this.resolver.read(P + ".terminal.line." + i) || "");
+        } catch (e) { /* no terminal in tree */ }
+        frame[String(7 + i)] = {
+          shape: "text",
+          text: text,
+          at: "1." + (2 + i * 2),
+          color: "150.220.150",
+          width: "2",
+          z: "5",
+          visible: text ? "true" : "false",
+        };
+      }
+      return { frame, x, y };
     }
 
     animateStream(nowMs) {
@@ -176,7 +195,8 @@
       for (const objId of Object.keys(state)) {
         for (const prop of Object.keys(state[objId])) {
           try {
-            this.resolver.write(p + ".screen.vec.obj." + objId + "." + prop + "." + state[objId][prop]);
+            this.resolver.write(p + ".screen.vec.obj." + objId + "." + prop + "." +
+              valueSegment(state[objId][prop]));
           } catch (e) { /* skip */ }
         }
       }

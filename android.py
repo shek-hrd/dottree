@@ -1,9 +1,10 @@
 import math
 import random
+import re
 import threading
 import time
 
-from dottree import Node, Resolver, VObject
+from dottree import Leaf, Node, Resolver, VObject
 from stream import DotStream
 
 
@@ -141,6 +142,14 @@ def build_phone(resolver, owner="jones"):
 
     _add(phone, "clipboard").leaf("text").set("")
 
+    terminal = _add(phone, "terminal")
+    terminal.leaf("prompt").set("dottree>")
+    term_line = _add(terminal, "line")
+    for i in range(1, 9):
+        slot = Leaf(str(i), term_line)
+        term_line.children[str(i)] = slot
+        slot.set("")
+
     power = _add(phone, "power")
     power.branch("battery").leaf("level", schema=(0, 100)).set(87)
     power.choice("charging", ("fast", "slow", "off"), default="off")
@@ -244,7 +253,7 @@ class Simulator:
         x = 16 + int(round(12 * math.sin(t / 2.0)))
         y = 9 + int(round(6 * math.cos(t / 3.0)))
         radius = 4 + int(round(2 * abs(math.sin(t / 1.5))))
-        return {
+        frame = {
             "0": {
                 "shape": "circle",
                 "color": "255.80.0",
@@ -254,7 +263,22 @@ class Simulator:
                 "at": "%d.%d" % (x, y),
                 "r": str(radius),
             }
-        }, x, y
+        }
+        for i in range(1, 9):
+            try:
+                value = self.resolver.read(self.prefix + ".terminal.line." + str(i))
+            except Exception:
+                value = ""
+            frame[str(7 + i)] = {
+                "shape": "text",
+                "text": str(value or ""),
+                "at": "1.%d" % (2 + i * 2),
+                "color": "150.220.150",
+                "width": "2",
+                "z": "5",
+                "visible": "true" if value else "false",
+            }
+        return frame, x, y
 
     def _animate_stream(self):
         now_ms = int(time.time() * 1000)
@@ -276,13 +300,21 @@ class Simulator:
             state = self.stream.receive(packet, now_ms)
             self._apply_state(state)
 
+    @staticmethod
+    def _value_segment(value):
+        text = str(value)
+        if re.match(r"^[0-9]+(\.[0-9]+)*$", text) or re.match(r"^[A-Za-z][A-Za-z0-9_-]*$", text):
+            return text
+        return '"%s"' % text.replace('"', "'")
+
     def _apply_state(self, state):
         if not state:
             return
         p = self.prefix
         for obj_id, props in state.items():
             for prop, value in props.items():
-                addr = "%s.screen.vec.obj.%s.%s.%s" % (p, obj_id, prop, value)
+                addr = "%s.screen.vec.obj.%s.%s.%s" % (
+                    p, obj_id, prop, self._value_segment(value))
                 try:
                     self.resolver.write(addr)
                 except Exception:

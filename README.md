@@ -58,7 +58,7 @@ The single file `dottree_all.py` contains the whole system. The modular layout:
 | `server.py` | HTTP showcase backend: page + `/dot` + `/log` + `/stream` console feed |
 | `stream.py` | DotStream: multidimensional vector delta compression, keyframes, TTL drops |
 | `web/index.html` | Interactive page: pixel canvas, vector tools, camera, mic, permissions, stream stats, live console |
-| `index.html` + `dottree.js` + `showcase.js` + `tests.js` | GitHub Pages one practical screen: browser-side JS port of the resolver and DotStream, live test suite, address playground, simulated phone showcase, and a shared background console |
+| `index.html` + `dottree.js` + `showcase.js` + `tests.js` | GitHub Pages one practical screen: browser-side JS port of the resolver and DotStream, live test suite, address playground, command terminal (addressable at `net.jones.phone.terminal.*`, mirrored onto the vector screen), simulated phone showcase, and a shared background console |
 | `showcase.html` | Redirect stub to `index.html` (kept for old links) |
 | `page_test.js` | Headless smoke test of the combined page: runs its real inline script against a fake DOM and drives every control |
 | `apkg.py` | Independent APK runner toolkit, pure Python from scratch: AXML encoder, DEX writer, RSA/X.509/PKCS#7 crypto, v1 JAR signing, APK Signature Scheme v2 (PSS + PKCS#1 whole-file signature), zip assembly, verifier |
@@ -81,7 +81,7 @@ an interactive playground against an in-memory `net.jones.home` +
 DotStream + pixel canvas + vector display) — all sharing one console that logs
 every web- and device-side operation in the background. The same suite runs
 headless with `node tests.js`; the page itself is smoke-tested headless with
-`node page_test.js` (26 checks driving the real inline script through a fake
+`node page_test.js` (28 checks driving the real inline script through a fake
 DOM). The page also carries the full implementation checklist for the
 independent APK runner.
 

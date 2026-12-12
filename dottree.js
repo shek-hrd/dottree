@@ -440,6 +440,11 @@
 
     addChild(phone, "clipboard").leaf("text").set("");
 
+    const terminal = addChild(phone, "terminal");
+    terminal.leaf("prompt").set("dottree>");
+    const termLine = addChild(terminal, "line");
+    for (let i = 1; i <= 8; i++) termLine.leaf(String(i)).set("");
+
     const power = addChild(phone, "power");
     power.branch("battery").leaf("level", [0, 100]).set(87);
     power.choice("charging", ["fast", "slow", "off"], "off");

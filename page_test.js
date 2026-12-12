@@ -299,6 +299,39 @@ step("console survives long sessions (log cap, repeated renders)", () => {
   assert(el("log").children.length <= 400, "log cap exceeded");
 });
 
+step("terminal executes commands, echoes output, mirrors into the tree", () => {
+  const before = el("term").children.length;
+  el("termin").value = "read net.jones.phone.screen.on";
+  el("termin").handlers.keydown[0]({ key: "Enter" });
+  const lines = el("term").children.map(c => c.textContent);
+  assert(lines.length > before, "terminal did not echo anything");
+  assert(lines.some(l => l.startsWith("> read net.jones.phone.screen.on")),
+    "no command echo line");
+  assert(lines.some(l => l.startsWith("READ net.jones.phone.screen.on")),
+    "no result line: " + lines.join(" | "));
+  assert(String(read(P + ".terminal.line.6")).includes("screen.on"),
+    "terminal lines not mirrored into the tree: " + read(P + ".terminal.line.6"));
+  const bad = el("termin");
+  bad.value = "write net.jones.phone.screen.brightness.55";
+  bad.handlers.keydown[0]({ key: "Enter" });
+  assert.equal2(read(P + ".screen.brightness"), 55, "terminal write did not apply");
+  assert(lines.some(l => l.startsWith("WRITE ")) ||
+    el("term").children.map(c => c.textContent).some(l => l.startsWith("WRITE ")),
+    "write not echoed");
+});
+
+step("terminal reaches the remote screen through DotStream", () => {
+  clock.now += 500;
+  intervalFns[0]();
+  clock.now += 500;
+  intervalFns[0]();
+  assert.equal2(read(P + ".screen.vec.obj.8.shape"), "text",
+    "obj 8 is not a text object: " + read(P + ".screen.vec.obj.8.shape"));
+  assert.equal2(read(P + ".screen.vec.obj.8.visible"), "true", "obj 8 not visible");
+  assert(String(read(P + ".screen.vec.obj.8.text")).includes("read net.jones.phone.screen.on"),
+    "obj 8 text wrong: " + read(P + ".screen.vec.obj.8.text"));
+});
+
 step("APK runner checklist present with done and pending items", () => {
   const block = html.match(/<details class="checklist"[\s\S]*?<\/details>/);
   assert(block, "no checklist details panel in index.html");
