@@ -65,7 +65,7 @@ The single file `dottree_all.py` contains the whole system. The modular layout:
 | `test_apkg.py` | 33 unit tests for the APK packer (AXML round trip, dex audit, crypto, PSS interop with openssl, signatures, tamper detection) |
 | `dot-tree.apk` | The built deliverable: signed 38.5 KB APK (v1 + v2 signatures, targetSdk 30) that runs the whole live system offline in a WebView |
 | `tools/apksig-check/` | Validate `dot-tree.apk` with the official Android apksig verifier on a plain JDK |
-| `tools/kotlin-check/` | Compile the app's embedded Kotlin engine with the real Kotlin compiler on a plain JVM and run its 42-check end-to-end harness (no Android SDK) |
+| `tools/kotlin-check/` | Compile the app's embedded Kotlin engine with the real Kotlin compiler on a plain JVM: 42-check end-to-end harness plus a 143-scenario conformance file run identically through the Python, JS and Kotlin implementations (no Android SDK) |
 | `android-app/` | Android APK project: embedded standalone Kotlin engine (no hub required) plus bindings to real device APIs |
 
 Open the showcase and click around — every click becomes a plain dotted address
@@ -157,7 +157,8 @@ python3 -m unittest test_dottree test_e2e test_stream test_apkg  # 100 tests, al
 node tests.js                                           # 17 browser-site tests
 node page_test.js                                       # 26 combined-page smoke checks
 python3 dottree_all.py selftest                         # single-file build checks
-# tools/kotlin-check: 42-check plain-JVM harness for the embedded Kotlin engine (see its README)
+# tools/kotlin-check: 42-check plain-JVM harness for the embedded Kotlin engine,
+# plus a 143-scenario cross-runtime conformance run (python = js = kotlin)
 ```
 
 Loopback only: the showcase server binds `127.0.0.1` and never exposes anything

@@ -1,0 +1,164 @@
+# DotTree cross-runtime conformance scenarios.
+# One op per line; the same file is executed by the Python reference
+# (conformance.py), the JS port (conformance_js.js) and the Kotlin engine
+# (EngineCheck.jar conform) and all three canonical outputs must match.
+# Ops: read <addr> | write <addr.with.value> | wv <addr> <value> |
+#      scoped <relative-addr> | node <addr>. Errors print ERR.
+# Order matters: writes earlier in the file are seen by later lines.
+
+# ---- defaults across the whole tree ----
+read net.jones.phone
+read net.jones.phone.screen.brightness
+read net.jones.phone.screen.on
+read net.jones.phone.screen.width
+read net.jones.phone.screen.height
+read net.jones.phone.screen.rotation
+read net.jones.phone.screen.rotation.schema
+read net.jones.phone.screen.refresh
+read net.jones.phone.screen.pixel.10.5.color
+read net.jones.phone.screen.acl
+read net.jones.phone.audio.route
+read net.jones.phone.audio.mic.mute
+read net.jones.phone.audio.mic.gain
+read net.jones.phone.audio.mic.level
+read net.jones.phone.audio.speaker.volume
+read net.jones.phone.sensor.accel.reading
+read net.jones.phone.sensor.gyro.reading
+read net.jones.phone.sensor.proximity.cm
+read net.jones.phone.sensor.light.lux
+read net.jones.phone.sensor.pressure.hpa
+read net.jones.phone.sensor.orientation.reading
+read net.jones.phone.sensor.gps.on
+read net.jones.phone.sensor.gps.location.lat
+read net.jones.phone.sensor.gps.location.lon
+read net.jones.phone.radio.wifi.on
+read net.jones.phone.radio.wifi.home-5g.connected
+read net.jones.phone.radio.wifi.home-5g.meta
+read net.jones.phone.radio.bt.on
+read net.jones.phone.radio.bt.connected
+read net.jones.phone.radio.nfc.on
+read net.jones.phone.telephony.state
+read net.jones.phone.telephony.signal
+read net.jones.phone.telephony.data
+read net.jones.phone.haptic.intensity
+read net.jones.phone.notif.count
+read net.jones.phone.notif.sound
+read net.jones.phone.input.touch.x
+read net.jones.phone.input.touch.y
+read net.jones.phone.input.touch.down
+read net.jones.phone.input.back
+read net.jones.phone.clipboard.text
+read net.jones.phone.terminal.prompt
+read net.jones.phone.power.battery.level
+read net.jones.phone.power.charging
+read net.jones.phone.power.saver
+read net.jones.phone.power.usb
+read net.jones.phone.cam.back.on
+read net.jones.phone.cam.back.zoom
+read net.jones.phone.cam.back.fps
+read net.jones.phone.cam.back.focus.mode
+read net.jones.phone.cam.back.meta
+read net.jones.phone.cam.front.on
+read net.jones.phone.cam.front.capture.photo
+read net.jones.phone.cam.front.capture.last.data
+read net.jones.phone.android.perms.app."com.instagram".cam.granted
+read net.jones.phone.android.perms.app."com.instagram".acl
+read net.jones.phone.android.perms.app."com.spotify".mic.granted
+read net.jones.phone.android.perms.app."com.maps".location.granted
+
+# ---- vobjects and stream config ----
+read net.jones.phone.screen.vec.obj.0
+read net.jones.phone.screen.vec.obj.7.visible
+read net.jones.phone.screen.vec.obj.15.text
+read net.jones.phone.screen.vec.obj.2.schema
+read net.jones.phone.screen.vec.stream.mode
+read net.jones.phone.screen.vec.stream.fps
+read net.jones.phone.screen.vec.stream.ttl
+read net.jones.phone.screen.vec.stream.quantize
+read net.jones.phone.screen.vec.stream.key.interval
+read net.jones.phone.screen.vec.stream.resync
+read net.jones.phone.screen.vec.stream.stats.ratio
+read net.jones.phone.screen.vec.stream.stats.bytes.raw
+
+# ---- writes: choices, states, leaf values, dot-tuple values ----
+write net.jones.phone.screen.on.false
+read net.jones.phone.screen.on
+read net.jones.phone.screen.on.true
+write net.jones.phone.screen.on.true
+read net.jones.phone.screen.on.true
+write net.jones.phone.screen.brightness.55
+read net.jones.phone.screen.brightness
+write net.jones.phone.audio.speaker.volume.42
+read net.jones.phone.audio.speaker.volume
+write net.jones.phone.screen.pixel.3.4.color.255.0.0
+read net.jones.phone.screen.pixel.3.4.color
+write net.jones.phone.screen.vec.obj.2.shape.circle
+read net.jones.phone.screen.vec.obj.2.shape
+write net.jones.phone.screen.vec.obj.2.visible.true
+read net.jones.phone.screen.vec.obj.2.visible
+write net.jones.phone.screen.vec.obj.2.at.16.9
+read net.jones.phone.screen.vec.obj.2.at
+write net.jones.phone.screen.vec.obj.2.color.10.200.255
+read net.jones.phone.screen.vec.obj.2.color
+write net.jones.phone.screen.darkmode
+read net.jones.phone.screen.darkmode
+write net.jones.phone.screen.rotation.landscape
+read net.jones.phone.screen.rotation
+write net.jones.phone.radio.wifi.home-5g.connected.false
+read net.jones.phone.radio.wifi.home-5g.connected
+write net.jones.phone.telephony.state.ringing
+read net.jones.phone.telephony.state
+write net.jones.phone.telephony.signal.4
+read net.jones.phone.telephony.signal
+wv net.jones.phone.clipboard.text hello dot world
+read net.jones.phone.clipboard.text
+wv net.jones.phone.terminal.line.1 switch the light on
+read net.jones.phone.terminal.line.1
+write net.jones.phone.android.perms.app."com.instagram".cam.granted.true
+read net.jones.phone.android.perms.app."com.instagram".cam.granted
+write net.jones.phone.screen.vec.stream.mode.off
+read net.jones.phone.screen.vec.stream.mode
+write net.jones.phone.screen.vec.stream.fps.30
+read net.jones.phone.screen.vec.stream.fps
+write net.jones.phone.cam.front.capture.last.data.x.y.z.extra
+read net.jones.phone.cam.front.capture.last.data
+read net.jones.phone.screen.brightness.55
+
+# ---- wildcards and groups ----
+read net.jones.phone.radio.*.on
+read net.jones.phone.screen.vec.*
+write net.jones.phone.radio.nfc.*
+read net.jones.phone.radio.nfc.on
+write net.jones.phone.sensor.gps.on.false
+read net.jones.phone.sensor.gps.*
+
+# ---- relative addressing from the phone scope ----
+scoped wifi.on
+scoped screen.on
+scoped sensor.gps.location.lon
+scoped terminal.line.1
+scoped cam.back.torch
+writescoped vec.stream.mode.live
+read net.jones.phone.screen.vec.stream.mode
+
+# ---- node resolution ----
+node net.jones.phone.screen.vec.obj.2.at
+node net.jones.phone.terminal.line.8
+node net.jones.phone.cam.back.focus.mode.auto
+
+# ---- errors (all runtimes must agree these are errors) ----
+read net.jones.phone.nope
+read net.jones.phone..on
+read net.jones.phone.
+read .net.jones.phone
+read com.jones.phone.screen.on
+read net.jones.phone.screen.pixel.99.5.color
+write net.jones.phone.screen.pixel.55
+write net.jones.phone.screen.meta
+write net.jones.phone.screen.schema
+write net.jones.phone.screen.vec.obj.2.shape.banana
+write net.jones.phone.cam.front.capture.last.data.x.y.z.extra
+read net.jones.phone.unknownroot.jones.phone
+node net.jones.phone.radio.*
+node net.jones.phone.screen.on
+wv net.jones.phone.screen.pixel "not a leaf write"

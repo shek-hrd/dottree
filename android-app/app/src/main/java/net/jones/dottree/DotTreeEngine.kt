@@ -101,7 +101,7 @@ object DotGrammar {
 open class DotNode(val name: String, val parent: DotNode?) {
     var kind = "container"
     val children = LinkedHashMap<String, DotNode>()
-    val meta = LinkedHashMap<String, String>()
+    val meta = LinkedHashMap<String, Any?>()
     var aclRead: List<String> = emptyList()
     var aclWrite: List<String> = emptyList()
     val events = ArrayList<String>()
@@ -467,9 +467,9 @@ fun buildPhone(resolver: EngineResolver, owner: String = "jones", device: String
     val front = cam.branch("front")
     front.choice("on", listOf("true", "false"), "false")
     back.meta["sensor"] = "12MP"
-    back.meta["flash"] = "true"
+    back.meta["flash"] = true
     front.meta["sensor"] = "8MP"
-    front.meta["flash"] = "false"
+    front.meta["flash"] = false
 
     val audio = phone.branch("audio")
     val mic = audio.branch("mic")

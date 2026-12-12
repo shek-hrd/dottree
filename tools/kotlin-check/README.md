@@ -27,7 +27,29 @@ is involved, so the engine is proven long before it reaches a device.
 The harness is deterministic: the simulator's self-inflicted late delivery is
 injectable (`lateChance = 0.0`) and the check delivers exactly one packet late.
 
-## Run
+## Cross-runtime conformance (the strongest check)
+
+`scenarios.txt` is a single 143-scenario file executed by **all three
+implementations** of the spec, and the canonical outputs must be
+byte-identical:
+
+- the Python reference (`dottree.py` + `android.py`'s device tree)
+- the browser-site JS port (`dottree.js`) via `conformance_js.js`
+- the embedded Kotlin engine (`DotTreeEngine.kt`) via `java -jar
+  EngineCheck.jar conform scenarios.txt`
+
+`conformance.py` diffs the three outputs and fails on any mismatch. It covers
+defaults across the whole tree, full vobject reads, choice/state/leaf/dot-tuple
+writes, quoted values, wildcards, relative scopes, node resolution and 21
+cases that must error in all runtimes.
+
+```bash
+python3 tools/kotlin-check/conformance.py \
+        tools/kotlin-check/scenarios.txt EngineCheck.jar
+# -> CONFORMANCE PASSED: 143 scenarios identical across python, js and kotlin
+```
+
+## Run the harness
 
 ```bash
 # 1. a JDK (17+)
@@ -35,9 +57,11 @@ injectable (`lateChance = 0.0`) and the check delivers exactly one packet late.
 #    https://github.com/JetBrains/kotlin/releases
 APP=android-app/app/src/main/java/net/jones/dottree
 kotlinc $APP/DotTreeEngine.kt $APP/DotStream.kt \
-        tools/kotlin-check/OrgJsonStub.kt tools/kotlin-check/EngineCheck.kt \
+        tools/kotlin-check/OrgJsonStub.kt tools/kotlin-check/Conformance.kt \
+        tools/kotlin-check/EngineCheck.kt \
         -include-runtime -d engine-check.jar
-java -jar engine-check.jar
+java -jar engine-check.jar                 # 42-check smoke harness
+java -jar engine-check.jar conform tools/kotlin-check/scenarios.txt
 ```
 
 Expected output: `ALL PASS` (42 `ok` lines). Verified with

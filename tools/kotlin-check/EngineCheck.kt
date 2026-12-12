@@ -17,7 +17,15 @@ fun check(name: String, cond: Boolean, extra: String = "") {
     else { failures += 1; println("FAIL $name $extra") }
 }
 
-fun main() {
+fun main(args: Array<String>) {
+    if (args.size >= 2 && args[0] == "conform") {
+        runConformance(args[1])
+        return
+    }
+    runChecks()
+}
+
+fun runChecks() {
     val engine = DotTreeEngine("net.jones.phone")
     val r = engine.resolver
     val p = "net.jones.phone"

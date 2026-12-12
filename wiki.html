@@ -595,7 +595,13 @@ RESPONSE  = OK SP JSON CRLF / ERR SP REASON CRLF / BYE CRLF</code></pre>
       stub and driven end-to-end by <code>tools/kotlin-check</code>: 42 checks
       cover the grammar, choice semantics, the terminal mirror and a full
       simulator → encoder → decoder run with a late-dropped packet, resync and
-      stream stats. The compiler itself caught (and the fixes verified) real
+      stream stats. On top of that, <code>tools/kotlin-check</code> runs a
+      <b>143-scenario cross-runtime conformance check</b>: one shared scenario
+      file is executed by the Python reference, the JS port and the Kotlin
+      engine, and all three must produce byte-identical canonical results —
+      defaults across the whole tree, every write kind, wildcards, scopes and
+      21 cases that must error everywhere. The compiler itself caught (and the
+      fixes verified) real
       type errors before any device was involved; <code>MainActivity.kt</code>
       still compiles only via Gradle/Android Studio on a machine with the SDK.</p>
       <h3>Remaining checklist</h3>
