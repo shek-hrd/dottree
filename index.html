@@ -1,14 +1,230 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>dottree</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DotTree — live test site</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: ui-monospace, Menlo, Consolas, monospace; background:#0b0d12; color:#cfd6e4; }
+  header { padding:22px 20px; border-bottom:1px solid #232838; }
+  header h1 { margin:0 0 6px; font-size:20px; color:#e8ecf5; }
+  header h1 .dot { color:#e0a458; }
+  header p { margin:0; font-size:13px; color:#8b93a7; max-width:900px; line-height:1.6; }
+  header a { color:#6ea8ff; text-decoration:none; }
+  header a:hover { text-decoration:underline; }
+  main { max-width:1000px; margin:0 auto; padding:18px 20px 60px; }
+  h2 { font-size:14px; color:#8b93a7; font-weight:normal; margin:26px 0 10px;
+       border-bottom:1px solid #1c2130; padding-bottom:6px; }
+  .panel { background:#11141d; border:1px solid #232838; border-radius:10px; padding:14px; }
+  #summary { font-size:13px; margin-bottom:10px; }
+  #summary.pass { color:#6fbf8f; }
+  #summary.fail { color:#e06c75; }
+  .test { padding:5px 8px; font-size:12px; border-radius:5px; display:flex; gap:8px; align-items:baseline; }
+  .test:hover { background:#161b28; }
+  .test .mark { min-width:38px; }
+  .test.ok .mark { color:#6fbf8f; }
+  .test.fail { color:#e06c75; }
+  .test .msg { color:#e06c75; word-break:break-all; }
+  .test .name { color:#c0c7d8; }
+  .row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; align-items:center; }
+  input[type=text] { flex:1; min-width:280px; background:#0b0d12; border:1px solid #2c3347; border-radius:6px;
+                     padding:8px 10px; color:#e8ecf5; font-family:inherit; font-size:13px; }
+  input[type=text]:focus { outline:none; border-color:#6ea8ff; }
+  button { background:#1b2233; color:#cfd6e4; border:1px solid #2c3347; border-radius:6px;
+           padding:7px 12px; font-family:inherit; font-size:12px; cursor:pointer; }
+  button:hover { background:#243049; }
+  #result { margin-top:10px; padding:10px; background:#0b0d12; border:1px solid #1c2130; border-radius:6px;
+            font-size:12px; white-space:pre-wrap; word-break:break-all; max-height:220px; overflow-y:auto; min-height:20px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  .chip { font-size:11px; background:#141926; border:1px solid #232838; border-radius:20px;
+          padding:4px 10px; cursor:pointer; color:#8b93a7; }
+  .chip:hover { color:#e8ecf5; border-color:#3a4460; }
+  #log { height:150px; overflow-y:auto; font-size:11px; line-height:1.6; margin-top:10px;
+         padding:8px; background:#0b0d12; border:1px solid #1c2130; border-radius:6px; }
+  .line { white-space:pre-wrap; word-break:break-all; }
+  .t { color:#5b6274; }
+  .ok { color:#6fbf8f; } .err { color:#e06c75; } .op { color:#e8ecf5; }
+  .facts { font-size:12px; line-height:1.9; color:#8b93a7; }
+  .facts code { color:#e0a458; }
+  .cols { display:grid; grid-template-columns:1fr; gap:14px; }
+  @media (min-width: 860px) { .cols { grid-template-columns:1.4fr 1fr; } }
+</style>
 </head>
 <body>
-  <main>
-    <h1>dottree</h1>
-    <p>Project site — content coming soon.</p>
-  </main>
+<header>
+  <h1>DotTree<span class="dot">.</span>live</h1>
+  <p>One character — the dot — addresses everything: devices, pixels, vectors, streams, permissions.
+     Values are part of the address (<code style="color:#e0a458">home.light.ceiling.on.true</code>), rooted in
+     domain-style labels (<code style="color:#e0a458">net.jones.phone…</code>), with relative scopes and wildcards.
+     This page runs the real resolver and the real DotStream streaming codec — ported 1:1 from the Python
+     reference — in your browser, and tests them live. Source on
+     <a href="https://github.com/shek-hrd/dottree">GitHub</a>.</p>
+</header>
+<main>
+  <h2>live test suite — runs in your browser right now</h2>
+  <div class="panel">
+    <div id="summary">running…</div>
+    <div id="tests"></div>
+    <div class="row"><button id="rerun">re-run all tests</button></div>
+  </div>
+
+  <h2>playground — read and write the address space yourself</h2>
+  <div class="cols">
+    <div class="panel">
+      <div class="row">
+        <input type="text" id="addr" placeholder="net.jones.phone.screen.pixel.10.5.color.255.80.0" spellcheck="false">
+        <button id="doRead">READ</button>
+        <button id="doWrite">WRITE</button>
+      </div>
+      <div class="chips" id="chips"></div>
+      <div id="result">result appears here</div>
+      <div id="log"></div>
+    </div>
+    <div class="panel facts">
+      <strong style="color:#e8ecf5">the rules</strong><br>
+      · segments separated only by <code>.</code><br>
+      · values terminate the address — no <code>=</code>, no slashes<br>
+      · dot-tuples are coordinates/colors: <code>at.16.9</code>, <code>color.255.80.0</code><br>
+      · choices are exclusive: writing a state de-asserts its siblings<br>
+      · writing a choice asserts its default<br>
+      · <code>*</code> addresses whole groups<br>
+      · relative addresses resolve from a scope<br>
+      · quoted segments for names with dots: <code>app."com.instagram"</code><br>
+      · reserved extensions: <code>.meta .schema .status .events .acl</code><br>
+      · DotStream: delta compression, keyframes, late packets dropped<br><br>
+      <strong style="color:#e8ecf5">try the streaming stats</strong><br>
+      <code>net.jones.phone.screen.vec.stream.stats.ratio</code><br>
+      <code>net.jones.phone.screen.vec.stream.mode.live</code>
+    </div>
+  </div>
+
+  <h2>the full interactive showcase</h2>
+  <div class="panel facts">
+    This static page tests the addressing engine. The full device showcase — pixel canvas, vector
+    display, camera, sensors, live console with a simulated phone streaming through DotStream —
+    runs locally from the repository:<br><br>
+    <code>git clone https://github.com/shek-hrd/dottree &amp;&amp; cd dottree</code><br>
+    <code>python3 dottree_all.py serve</code> → open <code>http://127.0.0.1:8765</code><br><br>
+    There is also a real Android app in <code>android-app/</code> that drives the same address space
+    against real device APIs (camera, sensors, haptics, telephony, Bluetooth).
+  </div>
+</main>
+<script src="dottree.js"></script>
+<script src="tests.js"></script>
+<script>
+(function () {
+  const D = window.DotTree, T = window.DotTreeTests;
+  const P = "net.jones.phone";
+
+  // ---------- live test suite ----------
+  function renderResults(results) {
+    const box = document.getElementById("tests");
+    box.innerHTML = "";
+    let passed = 0;
+    for (const r of results) {
+      const el = document.createElement("div");
+      el.className = "test " + (r.ok ? "ok" : "fail");
+      el.innerHTML = '<span class="mark">' + (r.ok ? "ok" : "FAIL") + "</span>" +
+        '<span class="name"></span>' + (r.ok ? "" : '<span class="msg"></span>');
+      el.querySelector(".name").textContent = r.name;
+      if (!r.ok) el.querySelector(".msg").textContent = " → " + r.error;
+      box.appendChild(el);
+      if (r.ok) passed++;
+    }
+    const summary = document.getElementById("summary");
+    summary.textContent = passed === results.length
+      ? "ALL TESTS PASSED (" + passed + "/" + results.length + ") — resolver + DotStream verified in this browser"
+      : "TESTS FAILED (" + passed + "/" + results.length + " passed)";
+    summary.className = passed === results.length ? "pass" : "fail";
+  }
+  function runSuite() {
+    document.getElementById("summary").textContent = "running…";
+    setTimeout(() => renderResults(T.runAll()), 10);
+  }
+  document.getElementById("rerun").onclick = runSuite;
+  runSuite();
+
+  // ---------- playground ----------
+  const resolver = new D.Resolver();
+  D.buildHome(resolver);
+  D.buildPhone(resolver);
+  const room = resolver.node("net.jones.home.ground.livingroom");
+
+  const EXAMPLES = [
+    ["light on",        "net.jones.home.ground.livingroom.light.ceiling.on.true", "write"],
+    ["light off",       "net.jones.home.ground.livingroom.light.ceiling.on.false", "write"],
+    ["read light",      "net.jones.home.ground.livingroom.light.ceiling.on", "read"],
+    ["dim 45",          "net.jones.home.ground.livingroom.light.ceiling.brightness.45", "write"],
+    ["set pixel",       "net.jones.phone.screen.pixel.10.5.color.255.80.0", "write"],
+    ["read pixel",      "net.jones.phone.screen.pixel.10.5.color", "read"],
+    ["clear screen",    "net.jones.phone.screen.pixel.*.*.color.0.0.0", "write"],
+    ["vector circle",   "net.jones.phone.screen.vec.obj.7.shape.circle", "write"],
+    ["move it",         "net.jones.phone.screen.vec.obj.7.at.16.9", "write"],
+    ["read object",     "net.jones.phone.screen.vec.obj.7", "read"],
+    ["stream ratio",    "net.jones.phone.screen.vec.stream.stats.ratio", "read"],
+    ["stream fps 30",   "net.jones.phone.screen.vec.stream.fps.30", "write"],
+    ["take photo",      "net.jones.phone.cam.back.capture.photo", "write"],
+    ["torch on",        "net.jones.phone.cam.back.torch.true", "write"],
+    ["camera schema",   "net.jones.phone.cam.back.schema", "read"],
+    ["app permission",  'net.jones.phone.android.perms.app."com.instagram".cam.granted.true', "write"],
+    ["read permission", 'net.jones.phone.android.perms.app."com.instagram".cam.granted', "read"],
+    ["vibrate",         "net.jones.phone.haptic.vibrate", "write"],
+    ["signal bars",     "net.jones.phone.telephony.signal.4", "write"],
+    ["screen meta",     "net.jones.phone.screen.meta", "read"],
+    ["bad address",     "net.jones.phone.screen.pixel.99.99.color.0.0.0", "write"],
+  ];
+
+  const chips = document.getElementById("chips");
+  for (const [label, address, op] of EXAMPLES) {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.textContent = label;
+    chip.onclick = () => { document.getElementById("addr").value = address; doOp(op, address); };
+    chips.appendChild(chip);
+  }
+
+  function esc(s) { const d = document.createElement("div"); d.textContent = String(s); return d.innerHTML; }
+
+  function logLine(op, address, outcome, isError) {
+    const log = document.getElementById("log");
+    const el = document.createElement("div");
+    el.className = "line";
+    const ts = new Date().toLocaleTimeString();
+    el.innerHTML = '<span class="t">' + ts + "</span> <span class='op'>" + op +
+      "</span> " + esc(address) + " → " + (isError ? '<span class="err">' : '<span class="ok">') +
+      esc(outcome) + "</span>";
+    log.appendChild(el);
+    while (log.children.length > 60) log.removeChild(log.firstChild);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function doOp(op, address) {
+    const out = document.getElementById("result");
+    address = (address !== undefined ? address : document.getElementById("addr").value).trim();
+    if (!address) { out.textContent = "type an address first"; return; }
+    let text, isError = false;
+    try {
+      const scope = address.startsWith("net.") ? null : [room];
+      const value = op === "READ" ? resolver.read(address, scope) : resolver.write(address, scope);
+      text = JSON.stringify(value, null, 2);
+    } catch (e) {
+      text = "ERR " + e.message;
+      isError = true;
+    }
+    out.textContent = op + " " + address + "\n" + text;
+    logLine(op, address, text.split("\n")[0], isError);
+  }
+
+  document.getElementById("doRead").onclick = () => doOp("READ");
+  document.getElementById("doWrite").onclick = () => doOp("WRITE");
+  document.getElementById("addr").addEventListener("keydown", e => {
+    if (e.key === "Enter") doOp("READ");
+  });
+
+  logLine("BOOT", "playground tree", "net.jones.home + net.jones.phone built in memory", false);
+})();
+</script>
 </body>
 </html>

@@ -58,11 +58,20 @@ The single file `dottree_all.py` contains the whole system. The modular layout:
 | `server.py` | HTTP showcase backend: page + `/dot` + `/log` + `/stream` console feed |
 | `stream.py` | DotStream: multidimensional vector delta compression, keyframes, TTL drops |
 | `web/index.html` | Interactive page: pixel canvas, vector tools, camera, mic, permissions, stream stats, live console |
+| `index.html` + `dottree.js` + `tests.js` | GitHub Pages live test site: browser-side JS port of the resolver and DotStream with the test suite and an address playground |
 | `android-app/` | Android APK project binding the same addresses to real device APIs |
 
 Open the showcase and click around — every click becomes a plain dotted address
 write, and the phone's own simulator activity (including its DotStream frames)
 appears in the same console.
+
+## Live test site (GitHub Pages)
+
+The repo root is published as a static site: it loads `dottree.js`, a 1:1
+JavaScript port of the resolver core and DotStream codec, runs the 13-test
+suite live in the visitor's browser, and offers an interactive playground
+against an in-memory `net.jones.home` + `net.jones.phone` tree. The same
+suite runs headless with `node tests.js`.
 
 ## Android test app
 
@@ -77,6 +86,7 @@ display. Build: `cd android-app && ./gradlew assembleDebug`.
 
 ```bash
 python3 -m unittest test_dottree test_e2e test_stream   # 67 tests, all layers
+node tests.js                                           # 13 browser-site tests
 ```
 
 Loopback only: the showcase server binds `127.0.0.1` and never exposes anything
