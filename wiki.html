@@ -502,7 +502,7 @@ RESPONSE  = OK SP JSON CRLF / ERR SP REASON CRLF / BYE CRLF</code></pre>
       <div class="scroll"><table>
         <tr><th>Runtime</th><th>Files</th><th>Tests</th></tr>
         <tr><td>Python (reference)</td><td><code>dottree.py</code> · <code>stream.py</code> · <code>android.py</code> · <code>wire.py</code> · <code>server.py</code> · <code>apkg.py</code> · <code>dottree_all.py</code> (single-file build)</td><td>100 — <code>python3 -m unittest test_dottree test_e2e test_stream test_apkg</code>; <code>python3 dottree_all.py selftest</code> → 7</td></tr>
-        <tr><td>JavaScript (this site)</td><td><code>dottree.js</code> · <code>tests.js</code></td><td>17 — <code>node tests.js</code> or the live suite above, plus 28 page checks via <code>node page_test.js</code></td></tr>
+        <tr><td>JavaScript (this site)</td><td><code>dottree.js</code> · <code>tests.js</code></td><td>17 — <code>node tests.js</code> or the live suite above, plus 32 page checks via <code>node page_test.js</code></td></tr>
         <tr><td>Kotlin (device)</td><td><code>android-app/app/src/main/java/net/jones/dottree/*</code></td><td>on-device against the gateway</td></tr>
       </table></div>
       <p>The page also carries a <b>terminal</b>: type a command (<code>read</code>,
@@ -510,7 +510,10 @@ RESPONSE  = OK SP JSON CRLF / ERR SP REASON CRLF / BYE CRLF</code></pre>
       command and its output appear line by line. Every line lives in the address space at
       <code>net.jones.phone.terminal.line.1–8</code>, and the device streams those lines as
       vector <code>text</code> objects through DotStream — so the terminal renders live on
-      the remote (vector) screen, dropping late packets like any other stream.</p>
+      the remote (vector) screen, dropping late packets like any other stream. Every console
+      and terminal line is also <b>tap-to-copy</b>: click a line and its plain text is copied
+      to the clipboard (Clipboard API with a legacy fallback), with a brief
+      <code>copied</code> / <code>copy failed</code> confirmation.</p>
       <p>The JavaScript port is 1:1 with the Python reference — grammar, node kinds, scope
       resolution, reserved extensions, and the DotStream codec (keyframes, quantization, TTL
       drops, adaptive cadence). The site's live suite exercises all of it in your browser on

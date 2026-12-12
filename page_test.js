@@ -25,7 +25,11 @@ function flushTimeouts() { const q = timeoutQueue; timeoutQueue = []; q.forEach(
 function makeCtx() {
   const store = {};
   return new Proxy(store, {
-    get(t, k) { if (k in t) return t[k]; return function () {}; },
+    get(t, k) {
+      if (k === "__calls") return t.__calls || [];
+      if (k in t) return t[k];
+      return function (...args) { (t.__calls = t.__calls || []).push([k, args]); };
+    },
     set(t, k, v) { t[k] = v; return true; },
   });
 }
@@ -342,6 +346,58 @@ step("APK runner checklist present with done and pending items", () => {
   assert(done >= 5 && todo >= 3, "bad checklist split: done=" + done + " todo=" + todo);
   for (const id of ["ck-axml", "ck-dex", "ck-crypto", "ck-install"])
     assert(block[0].includes('id="' + id + '"'), "checklist missing " + id);
+});
+
+step("screen render: the pixel grid is actually drawn (boot pixel 16,9 hits the canvas)", () => {
+  intervalFns[1]();
+  const calls = el("scr")._ctx.__calls;
+  const painted = calls.some(([k, a]) => k === "fillRect" && a[0] === 16 && a[1] === 9 && a[2] === 1 && a[3] === 1);
+  assert(painted, "no fillRect(16, 9, 1, 1) on the screen canvas; calls=" +
+    calls.filter(([k]) => k === "fillRect").length + " fillRects");
+});
+
+const clipWrites = [];
+try {
+  Object.defineProperty(globalThis, "navigator", {
+    value: { clipboard: { writeText: t => { clipWrites.push(String(t)); return Promise.resolve(); } } },
+    configurable: true,
+  });
+} catch (e) { globalThis.navigator = { clipboard: { writeText: t => { clipWrites.push(String(t)); return Promise.resolve(); } } }; }
+
+step("tap to copy: clicking a console line copies its plain text", () => {
+  const line = el("log").children.find(c => String(c.innerHTML).includes("screen.pixel.16.9.color"));
+  assert(line, "boot-write console line not found");
+  assert(line.handlers.click && line.handlers.click.length === 1, "console line has no click handler");
+  line.handlers.click[0]();
+  assert(clipWrites.length === 1, "nothing written to the clipboard");
+  assert(clipWrites[0].includes("web WRITE net.jones.phone.screen.pixel.16.9.color"),
+    "clipboard text missing address: " + JSON.stringify(clipWrites[0]));
+  assert(clipWrites[0].endsWith("255.210.70"), "clipboard text missing result: " + JSON.stringify(clipWrites[0]));
+  assert(line.classList.contains("copied"), "no copied feedback on the line");
+});
+
+step("tap to copy: clicking a terminal line copies its exact text", () => {
+  const line = el("term").children[0];
+  assert(line, "terminal empty");
+  line.handlers.click[0]();
+  assert(clipWrites.length === 2, "terminal line not copied");
+  assert(clipWrites[1] === line.textContent, "copied text differs from the line: " + JSON.stringify(clipWrites[1]));
+  assert(line.classList.contains("copied"), "no copied feedback on the terminal line");
+});
+
+step("tap to copy: the copied flash reverts and a failed copy says so", () => {
+  flushTimeouts();
+  const line = el("term").children[0];
+  assert(!line.classList.contains("copied"), "copied class did not revert");
+  const before = clipWrites.length;
+  navigator.clipboard.writeText = () => ({ then: (ok, err) => { err(new Error("denied")); } });
+  el("term").children[1].handlers.click[0]();
+  const failedLine = el("term").children[1];
+  assert(failedLine.classList.contains("copyfail"), "failed copy shows no copyfail state");
+  assert(!failedLine.classList.contains("copied"), "failed copy still shows copied");
+  navigator.clipboard.writeText = t => { clipWrites.push(String(t)); return Promise.resolve(); };
+  flushTimeouts();
+  assert(clipWrites.length === before, "failed copy must not reach the clipboard");
 });
 
 step("re-run button reruns the full suite to green", () => {

@@ -27,7 +27,9 @@
   .console { width:560px; }
   .console h2 { margin:0 0 8px; font-size:13px; color:#8b93a7; font-weight:normal; }
   #log { height:520px; overflow-y:auto; font-size:11px; line-height:1.55; }
-  .line { white-space:pre-wrap; word-break:break-all; }
+  .line { white-space:pre-wrap; word-break:break-all; cursor:pointer; }
+  .copied::after { content:" \u2929copied"; color:#7ee787; }
+  .copyfail::after { content:" copy failed"; color:#e08a8a; }
   .t { color:#5b6274; }
   .src-web { color:#6ea8ff; }
   .src-device { color:#e0a458; }
@@ -108,9 +110,9 @@ function drawScreen(map) {
   ctx.fillStyle = "#000"; ctx.fillRect(0,0,W,H);
   for (const [addr, val] of Object.entries(map || {})) {
     const seg = addr.split(".");
-    const x = +seg[seg.length-2], y = +seg[seg.length-1];
+    const x = +seg[seg.length-3], y = +seg[seg.length-2];
     const rgb = String(val).split(".");
-    if (rgb.length >= 3 && x < W && y < H) {
+    if (rgb.length >= 3 && x >= 0 && x < W && y >= 0 && y < H) {
       ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
       ctx.fillRect(x, y, 1, 1);
     }
@@ -159,6 +161,36 @@ function drawPhoto(data) {
 
 function esc(s) { const d = document.createElement("div"); d.textContent = String(s); return d.innerHTML; }
 
+function fallbackCopy(text) {
+  try {
+    if (!document.body || !document.execCommand) return false;
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return !!ok;
+  } catch (e) { return false; }
+}
+
+function copyText(text, el) {
+  el.classList.add("copied");
+  setTimeout(() => el.classList.remove("copied"), 900);
+  const fail = () => {
+    el.classList.remove("copied");
+    el.classList.add("copyfail");
+    setTimeout(() => el.classList.remove("copyfail"), 900);
+  };
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(null, fail);
+      return;
+    }
+  } catch (e) { /* fall through to the legacy path */ }
+  if (!fallbackCopy(text)) fail();
+}
+
 function logLine(e) {
   const el = document.createElement("div");
   el.className = "line";
@@ -167,6 +199,10 @@ function logLine(e) {
   const cls = String(res).startsWith("ERR") ? "err" : "ok";
   el.innerHTML = `<span class="t">${e.ts}</span> <span class="src-${e.source}">${e.source}</span> `
     + `<span class="op">${e.op}</span> <span class="addr">${esc(e.address)}</span> → <span class="${cls}">${resText}</span>`;
+  const plain = e.ts + " " + e.source + " " + e.op + " " + e.address + " → " +
+    ((res !== null && typeof res === "object") ? JSON.stringify(res) : String(res));
+  el.title = "tap to copy";
+  el.addEventListener("click", () => copyText(plain, el));
   const log = document.getElementById("log");
   log.appendChild(el);
   while (log.children.length > 400) log.removeChild(log.firstChild);

@@ -58,9 +58,9 @@ The single file `dottree_all.py` contains the whole system. The modular layout:
 | `server.py` | HTTP showcase backend: page + `/dot` + `/log` + `/stream` console feed |
 | `stream.py` | DotStream: multidimensional vector delta compression, keyframes, TTL drops |
 | `web/index.html` | Interactive page: pixel canvas, vector tools, camera, mic, permissions, stream stats, live console |
-| `index.html` + `dottree.js` + `showcase.js` + `tests.js` | GitHub Pages one practical screen: browser-side JS port of the resolver and DotStream, live test suite, address playground, command terminal (addressable at `net.jones.phone.terminal.*`, mirrored onto the vector screen), simulated phone showcase, and a shared background console |
+| `index.html` + `dottree.js` + `showcase.js` + `tests.js` | GitHub Pages one practical screen: browser-side JS port of the resolver and DotStream, live test suite, address playground, command terminal (addressable at `net.jones.phone.terminal.*`, mirrored onto the vector screen), simulated phone showcase, and a shared background console — tap any console or terminal line to copy it to the clipboard |
 | `showcase.html` | Redirect stub to `index.html` (kept for old links) |
-| `page_test.js` | Headless smoke test of the combined page: runs its real inline script against a fake DOM and drives every control |
+| `page_test.js` | Headless smoke test of the combined page: runs its real inline script against a fake DOM and drives every control, including pixel rendering and tap-to-copy |
 | `apkg.py` | Independent APK runner toolkit, pure Python from scratch: AXML encoder, DEX writer, RSA/X.509/PKCS#7 crypto, v1 JAR signing, APK Signature Scheme v2 (PSS + PKCS#1 whole-file signature), zip assembly, verifier |
 | `test_apkg.py` | 33 unit tests for the APK packer (AXML round trip, dex audit, crypto, PSS interop with openssl, signatures, tamper detection) |
 | `dot-tree.apk` | The built deliverable: signed 38.5 KB APK (v1 + v2 signatures, targetSdk 30) that runs the whole live system offline in a WebView |
@@ -82,8 +82,9 @@ an interactive playground against an in-memory `net.jones.home` +
 DotStream + pixel canvas + vector display) — all sharing one console that logs
 every web- and device-side operation in the background. The same suite runs
 headless with `node tests.js`; the page itself is smoke-tested headless with
-`node page_test.js` (28 checks driving the real inline script through a fake
-DOM). The page also carries the full implementation checklist for the
+`node page_test.js` (32 checks driving the real inline script through a fake
+DOM, including a regression check that the pixel grid is actually drawn on the
+canvas and that tapping console/terminal lines copies them). The page also carries the full implementation checklist for the
 independent APK runner.
 
 ## Independent APK runner (no Android SDK)
@@ -155,7 +156,7 @@ dot-tree.apk`.
 ```bash
 python3 -m unittest test_dottree test_e2e test_stream test_apkg  # 100 tests, all layers
 node tests.js                                           # 17 browser-site tests
-node page_test.js                                       # 26 combined-page smoke checks
+node page_test.js                                       # 32 combined-page smoke checks
 python3 dottree_all.py selftest                         # single-file build checks
 # tools/kotlin-check: 42-check plain-JVM harness for the embedded Kotlin engine,
 # plus a 143-scenario cross-runtime conformance run (python = js = kotlin)
