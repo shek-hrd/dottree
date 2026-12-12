@@ -34,10 +34,22 @@ function makeCtx() {
   });
 }
 
+// A real HTMLCollection: indexable + length, but NO array methods (no .map/.filter/...).
+// This keeps the fake DOM honest — page code must use Array.from()/spread like in a browser.
+function makeChildren(kids) {
+  return new Proxy(kids, {
+    get(t, k) {
+      if (typeof k === "string" && ["map", "filter", "forEach", "some", "every", "find", "findIndex", "indexOf", "includes", "slice", "reduce", "concat", "join", "sort", "reverse"].includes(k)) return undefined;
+      return t[k];
+    },
+  });
+}
+
 function makeEl(tag) {
   const el = {
     tagName: String(tag || "div").toUpperCase(),
-    children: [], style: {}, dataset: {}, handlers: {}, value: "",
+    _kids: [], style: {}, dataset: {}, handlers: {}, value: "",
+    get children() { return makeChildren(el._kids); },
     scrollTop: 0, scrollHeight: 0, parentNode: null, _text: "", _html: null,
     _set: new Set(), _q: null, _ctx: null, _onclick: null,
     classList: {
@@ -46,8 +58,8 @@ function makeEl(tag) {
       contains(c) { return el._set.has(c); },
     },
     addEventListener(type, fn) { (el.handlers[type] = el.handlers[type] || []).push(fn); },
-    appendChild(c) { el.children.push(c); c.parentNode = el; return c; },
-    removeChild(c) { const i = el.children.indexOf(c); if (i >= 0) el.children.splice(i, 1); return c; },
+    appendChild(c) { el._kids.push(c); c.parentNode = el; return c; },
+    removeChild(c) { const i = el._kids.indexOf(c); if (i >= 0) el._kids.splice(i, 1); return c; },
     querySelector(sel) {
       if (!el._q) el._q = {};
       if (!el._q[sel]) el._q[sel] = makeEl("span");
@@ -61,7 +73,7 @@ function makeEl(tag) {
     get textContent() { return el._text; },
     set textContent(v) { el._text = String(v); el._html = null; },
     get innerHTML() { return el._html !== null ? el._html : el._text; },
-    set innerHTML(v) { el._html = String(v); el.children = []; },
+    set innerHTML(v) { el._html = String(v); el._kids = []; },
     get onclick() { return el._onclick; },
     set onclick(fn) { el._onclick = fn; el.handlers.click = [fn]; },
   };
@@ -129,7 +141,7 @@ step("boot: live test suite ran and passed in full", () => {
 
 step("boot: console received the boot write", () => {
   assert(el("log").children.length > 0, "console empty");
-  assert(el("log").children.some(c => String(c.innerHTML).includes(P + ".screen.pixel.16.9.color")), "boot write not in console");
+  assert(Array.from(el("log").children).some(c => String(c.innerHTML).includes(P + ".screen.pixel.16.9.color")), "boot write not in console");
 });
 
 step("simulator: pump ticks stream frames and stats reach the tree", () => {
@@ -148,7 +160,7 @@ step("simulator: render() updates readouts and drains device events into the con
   assert(el("batt").textContent.includes("%"), "battery readout missing");
   assert(el("streamstats").textContent.includes("frames="), "stream stats readout: " + el("streamstats").textContent);
   assert(el("streamstats").textContent.includes("ratio="), "stream ratio readout missing");
-  const deviceLines = el("log").children.filter(c => String(c.innerHTML).includes(">device<"));
+  const deviceLines = Array.from(el("log").children).filter(c => String(c.innerHTML).includes(">device<"));
   assert(deviceLines.length > 0, "no device-side lines in console");
 });
 
@@ -293,7 +305,7 @@ step("playground example chips drive ops through the shared console", () => {
   chips[0].onclick();
   assert.equal2(read("net.jones.home.ground.livingroom.light.ceiling.on"), "true", "light-on chip failed");
   assert(el("result").textContent.startsWith("WRITE"), "chip did not run a write");
-  const lightLines = el("log").children.filter(c =>
+  const lightLines = Array.from(el("log").children).filter(c =>
     String(c.innerHTML).includes("light.ceiling.on"));
   assert(lightLines.length > 0, "chip op not visible in the shared console");
 });
@@ -307,7 +319,7 @@ step("terminal executes commands, echoes output, mirrors into the tree", () => {
   const before = el("term").children.length;
   el("termin").value = "read net.jones.phone.screen.on";
   el("termin").handlers.keydown[0]({ key: "Enter" });
-  const lines = el("term").children.map(c => c.textContent);
+  const lines = Array.from(el("term").children).map(c => c.textContent);
   assert(lines.length > before, "terminal did not echo anything");
   assert(lines.some(l => l.startsWith("> read net.jones.phone.screen.on")),
     "no command echo line");
@@ -320,7 +332,7 @@ step("terminal executes commands, echoes output, mirrors into the tree", () => {
   bad.handlers.keydown[0]({ key: "Enter" });
   assert.equal2(read(P + ".screen.brightness"), 55, "terminal write did not apply");
   assert(lines.some(l => l.startsWith("WRITE ")) ||
-    el("term").children.map(c => c.textContent).some(l => l.startsWith("WRITE ")),
+    Array.from(el("term").children).map(c => c.textContent).some(l => l.startsWith("WRITE ")),
     "write not echoed");
 });
 
@@ -365,7 +377,7 @@ try {
 } catch (e) { globalThis.navigator = { clipboard: { writeText: t => { clipWrites.push(String(t)); return Promise.resolve(); } } }; }
 
 step("tap to copy: clicking a console line copies its plain text", () => {
-  const line = el("log").children.find(c => String(c.innerHTML).includes("screen.pixel.16.9.color"));
+  const line = Array.from(el("log").children).find(c => String(c.innerHTML).includes("screen.pixel.16.9.color"));
   assert(line, "boot-write console line not found");
   assert(line.handlers.click && line.handlers.click.length === 1, "console line has no click handler");
   line.handlers.click[0]();
@@ -403,7 +415,7 @@ step("tap to copy: the copied flash reverts and a failed copy says so", () => {
 step("re-run button reruns the full suite to green", () => {
   el("rerun").onclick();
   flushTimeouts();
-  const fails = el("tests").children
+  const fails = Array.from(el("tests").children)
     .filter(c => String(c.className).includes("fail"))
     .map(c => c.querySelector(".name").textContent + " " + c.querySelector(".msg").textContent);
   assert(el("summary").textContent.includes("ALL TESTS PASSED"),

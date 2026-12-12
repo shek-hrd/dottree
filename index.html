@@ -525,7 +525,7 @@
   }
 
   function termMirror() {
-    const all = term.children.map(c => c.textContent);
+    const all = Array.from(term.children).map(c => c.textContent);
     const tail = all.slice(-TERM_ROWS);
     for (let i = 1; i <= TERM_ROWS; i++) {
       const text = tail[i - 1] !== undefined ? tail[i - 1] : "";
