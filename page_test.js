@@ -424,6 +424,17 @@ step("re-run button reruns the full suite to green", () => {
     "summary after rerun: " + el("summary").textContent + (fails.length ? " | failed: " + fails.join(" ; ") : ""));
 });
 
+step("APK test screen: real WebView preview of the bundle", () => {
+  assert(html.includes('id="apkframe"'), "no APK WebView iframe on the page");
+  assert(html.includes('src="index.html?apk=1"'), "APK iframe must load the same site in apk=1 mode");
+  assert(html.includes('classList.add("apk")'), "apk=1 mode bootstrap missing");
+  assert(html.includes("html.apk .console") && html.includes('html.apk .testpanel'),
+    "apk=1 mode must hide the desktop panels (WebView shows the phone screen only)");
+  assert(html.includes('html.apk .apkpanel'), "apk=1 mode must hide the APK panel itself (no iframe recursion)");
+  assert(html.includes("net.jones.dottree") && html.includes("versionCode 4"),
+    "APK metadata line missing or wrong");
+});
+
 console.log("\n" + (failed ? "PAGE TESTS FAILED" : "ALL PAGE TESTS PASSED") +
             " (" + (total - failed) + "/" + total + ")");
 process.exit(failed ? 1 : 0);

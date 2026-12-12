@@ -21,12 +21,19 @@
   .nav:hover { background:#243049; text-decoration:none; }
   main { max-width:1120px; margin:0 auto; padding:16px 20px 60px; display:grid; gap:14px;
          grid-template-columns: minmax(300px, 400px) 1fr;
-         grid-template-areas: "phone console" "play tests"; align-items:start; }
+         grid-template-areas: "phone console" "play tests" "apk apk"; align-items:start; }
   .panel { background:#11141d; border:1px solid #232838; border-radius:10px; padding:14px; }
   .phone { grid-area:phone; }
   .console { grid-area:console; }
   .play { grid-area:play; }
   .testpanel { grid-area:tests; }
+  .apkpanel { grid-area:apk; }
+  .phoneframe { background:#05070b; border:1px solid #2c3347; border-radius:26px; padding:14px 10px 12px; max-width:392px; margin:0 auto; }
+  .phoneframe .notch { width:72px; height:5px; border-radius:3px; background:#1c2130; margin:0 auto 10px; }
+  .phoneframe iframe { display:block; width:100%; height:640px; border:0; border-radius:14px; background:#0b0d12; }
+  .apkmeta { font-size:11px; color:#8b93a7; margin-top:8px; text-align:center; }
+  html.apk header, html.apk .console, html.apk .play, html.apk .testpanel, html.apk .apkpanel { display:none; }
+  html.apk main { grid-template-columns: 1fr; grid-template-areas: "phone"; padding-top:10px; }
   .panel h2 { margin:0 0 8px; font-size:12px; color:#8b93a7; font-weight:normal; }
   .panel h2 b { color:#e8ecf5; }
   .screen { background:#000; border:2px solid #2c3347; border-radius:14px; padding:8px; }
@@ -98,7 +105,7 @@
   .checklist code { color:#e0a458; }
   @media (max-width: 940px) {
     main { grid-template-columns: 1fr;
-           grid-template-areas: "phone" "console" "tests" "play"; padding:12px; }
+           grid-template-areas: "phone" "console" "tests" "play" "apk"; padding:12px; }
     #log { height:300px; }
   }
 </style>
@@ -210,12 +217,24 @@
       </ul>
     </div>
   </section>
+
+  <section class="panel apkpanel">
+    <h2>APK test screen — what <code>dot-tree.apk</code> shows in its WebView (the real bundle, live)</h2>
+    <div class="phoneframe">
+      <div class="notch"></div>
+      <iframe id="apkframe" src="index.html?apk=1" title="dot-tree.apk WebView screen"></iframe>
+    </div>
+    <div class="apkmeta">package <code>net.jones.dottree</code> · versionCode 4 (0.4) · targetSdk 30 ·
+      v1+v2 signed · offline assets = this exact site</div>
+  </section>
 </main>
 <script src="dottree.js"></script>
 <script src="showcase.js"></script>
 <script src="tests.js"></script>
 <script>
 (function () {
+  if (typeof location !== "undefined" && /apk=1/.test(location.search))
+    document.documentElement.classList.add("apk");
   const D = window.DotTree, S = window.DotTreeShowcase, T = window.DotTreeTests;
   const P = S.PREFIX;
   const W = 32, H = 18;
@@ -619,6 +638,15 @@
   }, 50);
   render();
   setInterval(render, 300);
+
+  // ---------- APK WebView screen ----------
+  const apf = document.getElementById("apkframe");
+  if (apf) apf.addEventListener("load", () => {
+    try {
+      const d = apf.contentDocument;
+      if (d && d.body) apf.style.height = Math.max(420, d.body.scrollHeight) + "px";
+    } catch (e) { /* not same-origin: keep default height */ }
+  });
 
   window.__dotree = show;
 })();
