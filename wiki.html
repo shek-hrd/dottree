@@ -452,9 +452,12 @@ RESPONSE  = OK SP JSON CRLF / ERR SP REASON CRLF / BYE CRLF</code></pre>
   <details id="http">
     <summary><span class="num">14</span>HTTP showcase — the live console<span class="chev">▶</span></summary>
     <div class="body">
-      <p><code>python3 dottree_all.py serve</code> → <code>http://127.0.0.1:8765</code> runs the full
-      interactive showcase: pixel canvas, vector tools, camera, mic, permissions, stream stats —
-      with a console showing every web- and device-side operation in the background.</p>
+      <p>The full interactive showcase runs <b>live on this site</b>:
+      <a href="showcase.html">showcase.html</a> — a simulated phone whose animation streams through
+      DotStream with jitter and ~6% deliberately late delivery, pixel canvas, vector tools, camera,
+      mic, permissions, stream stats, and a console showing every web- and device-side operation in
+      the background. The identical showcase also runs from a Python backend:
+      <code>python3 dottree_all.py serve</code> → <code>http://127.0.0.1:8765</code>.</p>
       <div class="scroll"><table>
         <tr><th>Endpoint</th><th>Method</th><th>Returns</th></tr>
         <tr><td><code>/</code></td><td>GET</td><td>the showcase page</td></tr>

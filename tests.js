@@ -6,6 +6,7 @@
   "use strict";
 
   const D = (typeof module !== "undefined" && module.exports) ? require("./dottree.js") : root.DotTree;
+  const S = (typeof module !== "undefined" && module.exports) ? require("./showcase.js") : root.DotTreeShowcase;
   const P = "net.jones.phone";
 
   function assert(cond, message) { if (!cond) throw new Error(message || "assertion failed"); }
@@ -225,6 +226,62 @@
       },
     },
   ];
+
+  if (S) {
+    tests.push(
+      {
+        name: "showcase: simulated phone streams into the tree",
+        fn() {
+          const s = new S.Showcase();
+          assertEqual(s.resolver.read(P + ".screen.vec.stream.mode"), "live");
+          s.pump(1000);
+          s.pump(1100);
+          s.pump(1600);
+          const obj = s.resolver.read(P + ".screen.vec.obj.0");
+          assertEqual(obj.visible, "true");
+          assertEqual(obj.shape, "circle");
+          const frames = parseInt(s.resolver.read(P + ".screen.vec.stream.stats.frames"), 10);
+          assert(frames >= 1, "no frames streamed");
+          const deviceEvents = s.since(0).filter(e => e.source === "device");
+          assert(deviceEvents.length > 0, "no device events emitted");
+        },
+      },
+      {
+        name: "showcase: late delivery drops and resyncs",
+        fn() {
+          const s = new S.Showcase();
+          const key = s.stream.send(s.frame(1.0).frame, 1000);
+          assertEqual(key.k, 1);
+          s.deliver(key, 1005);
+          const delta = s.stream.send(s.frame(2.0).frame, 1100);
+          assertEqual(delta.k, 0);
+          s.deliver(delta, 1100 + delta.ttl + 10);
+          assertEqual(s.stream.stats().recv.dropped, 1);
+          s.pump(1700);
+          assertEqual(parseInt(s.resolver.read(P + ".screen.vec.stream.stats.dropped"), 10), 1);
+          const streamEvents = s.since(0).filter(e => e.op === "STREAM");
+          assertEqual(streamEvents.length, 1);
+        },
+      },
+      {
+        name: "showcase: web operations, commands, console feed",
+        fn() {
+          const s = new S.Showcase();
+          assertEqual(s.write(P + ".screen.pixel.10.5.color.255.80.0").result, "255.80.0");
+          assertEqual(s.resolver.read(P + ".screen.pixel.10.5.color"), "255.80.0");
+          assert(s.write(P + ".cam.back.capture.photo").ok);
+          assert(String(s.resolver.read(P + ".cam.back.capture.last.data")).startsWith("seed:"));
+          assert(s.write(P + ".screen.pixel.99.99.color.0.0.0").ok === false);
+          const webEvents = s.since(0).filter(e => e.source === "web");
+          assert(webEvents.some(e => String(e.result).startsWith("ERR")), "error not in console feed");
+          assert(s.write(P + ".screen.vec.stream.mode.off").ok);
+          s.pump(1000);
+          s.pump(600);
+          assertEqual(s.resolver.read(P + ".screen.vec.obj.0").visible, "true");
+        },
+      }
+    );
+  }
 
   function runAll(logger) {
     const results = [];

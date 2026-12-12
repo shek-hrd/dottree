@@ -71,7 +71,10 @@
          reference — in your browser, and tests them live. Source on
          <a href="https://github.com/shek-hrd/dottree">GitHub</a>.</p>
     </div>
-    <a class="help" href="wiki.html" title="Architecture wiki — every detail, expandable" aria-label="Architecture wiki">?</a>
+    <div style="display:flex; gap:8px; flex:none; align-items:center;">
+      <a class="home" href="showcase.html" style="color:#e0a458; border-color:#3a3347" title="Full interactive showcase — simulated phone, live console">▶ showcase</a>
+      <a class="help" href="wiki.html" title="Architecture wiki — every detail, expandable" aria-label="Architecture wiki">?</a>
+    </div>
   </div>
 </header>
 <main>
@@ -114,18 +117,21 @@
     </div>
   </div>
 
-  <h2>the full interactive showcase</h2>
+  <h2>the full interactive showcase — <a href="showcase.html" style="color:#e0a458">live on this site →</a></h2>
   <div class="panel facts">
-    This static page tests the addressing engine. The full device showcase — pixel canvas, vector
-    display, camera, sensors, live console with a simulated phone streaming through DotStream —
-    runs locally from the repository:<br><br>
+    The complete device showcase now runs entirely in your browser:
+    <a href="showcase.html" style="color:#e0a458">showcase.html</a> — pixel canvas, vector display,
+    camera, mic, sensors, permissions, and a simulated phone whose animation streams through
+    DotStream with jitter and ~6% deliberately late delivery, all logged to a live console.
+    The very same showcase also runs from the repository with a Python backend:<br><br>
     <code>git clone https://github.com/shek-hrd/dottree &amp;&amp; cd dottree</code><br>
     <code>python3 dottree_all.py serve</code> → open <code>http://127.0.0.1:8765</code><br><br>
-    There is also a real Android app in <code>android-app/</code> that drives the same address space
+    And a real Android app in <code>android-app/</code> drives the same address space
     against real device APIs (camera, sensors, haptics, telephony, Bluetooth).
   </div>
 </main>
 <script src="dottree.js"></script>
+<script src="showcase.js"></script>
 <script src="tests.js"></script>
 <script>
 (function () {
