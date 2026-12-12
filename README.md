@@ -61,9 +61,9 @@ The single file `dottree_all.py` contains the whole system. The modular layout:
 | `index.html` + `dottree.js` + `showcase.js` + `tests.js` | GitHub Pages one practical screen: browser-side JS port of the resolver and DotStream, live test suite, address playground, simulated phone showcase, and a shared background console |
 | `showcase.html` | Redirect stub to `index.html` (kept for old links) |
 | `page_test.js` | Headless smoke test of the combined page: runs its real inline script against a fake DOM and drives every control |
-| `apkg.py` | Independent APK runner toolkit, pure Python from scratch: AXML encoder, DEX writer, RSA/X.509/PKCS#7 crypto, v1 JAR signing, zip assembly, verifier |
-| `test_apkg.py` | 19 unit tests for the APK packer (AXML round trip, dex audit, crypto, signatures, tamper detection) |
-| `dot-tree.apk` | The built deliverable: signed 34.9 KB APK that runs the whole live system offline in a WebView |
+| `apkg.py` | Independent APK runner toolkit, pure Python from scratch: AXML encoder, DEX writer, RSA/X.509/PKCS#7 crypto, v1 JAR signing, APK Signature Scheme v2 (PSS + PKCS#1 whole-file signature), zip assembly, verifier |
+| `test_apkg.py` | 33 unit tests for the APK packer (AXML round trip, dex audit, crypto, PSS interop with openssl, signatures, tamper detection) |
+| `dot-tree.apk` | The built deliverable: signed 38.5 KB APK (v1 + v2 signatures, targetSdk 30) that runs the whole live system offline in a WebView |
 | `android-app/` | Android APK project binding the same addresses to real device APIs |
 
 Open the showcase and click around — every click becomes a plain dotted address
@@ -100,6 +100,11 @@ written from scratch (~1050 lines):
 - v1 JAR signing entirely from scratch: RSA-2048 keygen (Miller-Rabin),
   self-signed X.509, PKCS#7 detached signature — verified independently by
   `openssl smime -verify` ("Verification successful")
+- APK Signature Scheme v2 from scratch: the APK Signing Block container,
+  chunked content digests (1 MB chunks, 0xa5/0x5a framing per the spec) over
+  entries + central directory + EOCD, RSASSA-PSS (0x0101) and PKCS#1
+  (0x0103) signatures over the signed data, and the `X-Android-APK-Signed: 2`
+  rollback attribute — `openssl dgst -verify` accepts both signatures
 
 ```bash
 python3 apkg.py build dot-tree.apk   # build + self-verify (7 ok lines)
@@ -109,10 +114,11 @@ adb install dot-tree.apk             # sideload (uninstall older builds first:
                                      # signing keys are fresh per build)
 ```
 
-targetSdk 28 / minSdk 21 is chosen so v1-only signing suffices (Android 11+
-requires v2 only from targetSdk 30). The full remaining checklist (device
-install test, native on-device engine, hardware bindings, v2 signing) lives on
-the site's checklist panel and in the [wiki](wiki.html), section 17.
+targetSdk 30 / minSdk 21: the v2 whole-file signature satisfies Android 11+'s
+requirement, and v1 covers Android 6 and older. The full remaining checklist
+(device install test, native on-device engine, hardware bindings, Play
+certification) lives on the site's checklist panel and in the
+[wiki](wiki.html), section 17.
 
 ## Android test app
 
@@ -128,7 +134,7 @@ dot-tree.apk`.
 ## Tests
 
 ```bash
-python3 -m unittest test_dottree test_e2e test_stream test_apkg  # 86 tests, all layers
+python3 -m unittest test_dottree test_e2e test_stream test_apkg  # 100 tests, all layers
 node tests.js                                           # 17 browser-site tests
 node page_test.js                                       # 26 combined-page smoke checks
 python3 dottree_all.py selftest                         # single-file build checks

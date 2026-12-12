@@ -50,6 +50,7 @@ dependencies.
 
 For a build with **no Android SDK at all**, the repo root ships `apkg.py`, a
 pure-Python APK packer written from scratch (AXML manifest encoder, DEX writer,
-RSA/X.509/PKCS#7 signing, verifier). It produces `dot-tree.apk` — a signed
-WebView shell bundling the whole live system offline in `assets/`. See the
-parent README and the wiki, section 17.
+RSA/X.509/PKCS#7 signing, v1 + v2 whole-file signatures, verifier). It produces
+`dot-tree.apk` — a signed WebView shell bundling the whole live system offline
+in `assets/`, targeting SDK 30 with a full APK Signature Scheme v2 signature.
+See the parent README and the wiki, section 17.

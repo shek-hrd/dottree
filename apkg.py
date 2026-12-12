@@ -9,8 +9,13 @@ Everything is written from scratch on the Python standard library only:
   * DEX       a Dalvik bytecode writer producing classes.dex for a minimal
               launcher activity (WebView shell around the bundled engine)
   * CRYPTO    RSA-2048 key generation (Miller-Rabin), PKCS#1 v1.5 signing,
-              a DER encoder, a self-signed X.509 certificate and a PKCS#7
-              detached SignedData -- the v1 (JAR) signature scheme
+              RSASSA-PSS signing (EMSA-PSS + MGF1), a DER encoder, a
+              self-signed X.509 certificate and a PKCS#7 detached
+              SignedData -- the v1 (JAR) signature scheme
+  * V2        APK Signature Scheme v2: the whole-file signature. Chunked
+              content digests (1 MB chunks, 0xa5/0x5a framing), the APK
+              Signing Block container, PSS + PKCS#1 signatures over the
+              signed data, and full independent verification
   * PACK      zip assembly + META-INF/MANIFEST.MF + CERT.SF + CERT.RSA
 
 The resulting APK carries no external server dependency: assets/ holds this
@@ -19,7 +24,7 @@ tests.js + wiki.html), so installing and opening the app runs the entire
 DotTree device simulation on the phone itself, fully offline.
 
 Commands:
-    python3 apkg.py build [out.apk]     assemble and v1-sign the APK
+    python3 apkg.py build [out.apk]     assemble and v1+v2-sign the APK
     python3 apkg.py verify <apk>        full structural + signature audit
     python3 apkg.py manifest [apk]      print the decoded binary manifest
 """
@@ -124,12 +129,12 @@ class El:
 def manifest_tree():
     return El("manifest", [
         (None, "package", "str", "net.jones.dottree"),
-        (ANDROID_NS, "versionCode", "int", 3),
-        (ANDROID_NS, "versionName", "str", "0.3"),
+        (ANDROID_NS, "versionCode", "int", 4),
+        (ANDROID_NS, "versionName", "str", "0.4"),
     ], [
         El("uses-sdk", [
             (ANDROID_NS, "minSdkVersion", "int", 21),
-            (ANDROID_NS, "targetSdkVersion", "int", 28),
+            (ANDROID_NS, "targetSdkVersion", "int", 30),
         ]),
         El("application", [
             (ANDROID_NS, "label", "str", "DotTree"),
@@ -147,6 +152,14 @@ def manifest_tree():
             ]),
         ]),
     ])
+
+
+def build_spki(key):
+    """SubjectPublicKeyInfo (X.509) for an RSA key, as DER."""
+    return der(0x30,
+               der(0x30, der_oid(OID_RSA) + der(0x05, b"")) +
+               der(0x03, b"\x00" + der(0x30, der_int(key["n"]) +
+                                       der_int(key["e"]))))
 
 
 def _pool_len(value):
@@ -641,6 +654,9 @@ def gen_rsa(bits=2048, e=65537):
         if p == q:
             continue
         n = p * q
+        if n.bit_length() != bits:
+            continue          # keep the modulus full-width so every message
+                              # encoded to k bytes is < n (PSS needs this)
         try:
             d = pow(e, -1, (p - 1) * (q - 1))
         except ValueError:
@@ -708,10 +724,7 @@ def der_name(cn):
 
 
 def build_certificate(key, cn="DotTree", serial=0x2A):
-    spki = der(0x30,
-               der(0x30, der_oid(OID_RSA) + der(0x05, b"")) +
-               der(0x03, b"\x00" + der(0x30, der_int(key["n"]) +
-                                       der_int(key["e"]))))
+    spki = build_spki(key)
     alg = der(0x30, der_oid(OID_SHA256_RSA) + der(0x05, b""))
     tbs = der(0x30,
               der_int(serial) + alg + der_name(cn) +
@@ -736,6 +749,301 @@ def build_pkcs7(key, cert, serial, content):
                       der(0xA0, cert) +
                       der(0x31, signer))
     return der(0x30, der_oid(OID_SIGNED_DATA) + der(0xA0, signed_data))
+
+
+# ======================================================================
+# 4b. RSASSA-PSS (EMSA-PSS + MGF1, used by APK Signature Scheme v2)
+# ======================================================================
+
+
+def mgf1(seed, length):
+    out = bytearray()
+    counter = 0
+    while len(out) < length:
+        out += sha256(seed + counter.to_bytes(4, "big"))
+        counter += 1
+    return bytes(out[:length])
+
+
+def pss_sign(key, digest, salt=None):
+    """RSASSA-PSS (RFC 8017): SHA-256 digest, SHA-256 MGF1 seeded with H,
+    salt = digest length, trailer 0xbc."""
+    h_len = len(digest)
+    em_len = (key["n"].bit_length() - 1 + 7) // 8
+    salt = salt if salt is not None else os.urandom(h_len)
+    h = sha256(b"\x00" * 8 + digest + salt)
+    db = b"\x00" * (em_len - h_len - len(salt) - 2) + b"\x01" + salt
+    mask = mgf1(h, em_len - h_len - 1)
+    masked = bytes([(a ^ b) for a, b in zip(db, mask)])
+    masked = bytes([masked[0] & 0x7F]) + masked[1:]
+    em = masked + h + b"\xbc"
+    return pow(int.from_bytes(em, "big"), key["d"], key["n"]).to_bytes(em_len, "big")
+
+
+def pss_verify(pubkey, signature, digest):
+    h_len = len(digest)
+    em_len = (pubkey["n"].bit_length() - 1 + 7) // 8
+    if len(signature) != em_len:
+        return False
+    em = pow(int.from_bytes(signature, "big"), pubkey["e"],
+             pubkey["n"]).to_bytes(em_len, "big")
+    if em[-1] != 0xBC or em[0] & 0x80:
+        return False
+    masked = em[:em_len - h_len - 1]
+    h = em[em_len - h_len - 1:-1]
+    db = bytes([(a ^ b) for a, b in zip(masked, mgf1(h, len(masked)))])
+    db = bytes([db[0] & 0x7F]) + db[1:]
+    salt_len = len(db) - 1 - h_len
+    if salt_len < 0 or db[:salt_len] != b"\x00" * salt_len or db[salt_len] != 0x01:
+        return False
+    salt = db[salt_len + 1:]
+    return h == sha256(b"\x00" * 8 + digest + salt)
+
+
+# ======================================================================
+# 4c. APK Signature Scheme v2 -- whole-file signature
+# ======================================================================
+
+CHUNK_SIZE = 0x100000
+V2_BLOCK_ID = 0x7109871A
+V2_MAGIC = b"APK Sig Block 42"
+ALG_RSA_PSS_SHA256 = 0x0101
+ALG_RSA_PKCS1_SHA256 = 0x0103
+V2_ALGORITHMS = (ALG_RSA_PSS_SHA256, ALG_RSA_PKCS1_SHA256)
+V2_SF_ROLLBACK_ATTR = "X-Android-APK-Signed: 2"
+
+
+def _u32(value):
+    return struct.pack("<I", value)
+
+
+def _u64(value):
+    return struct.pack("<Q", value)
+
+
+def _lp(data):
+    """uint32 little-endian length prefix (v2 block framing)."""
+    return _u32(len(data)) + data
+
+
+def _lp_read(data, pos):
+    length = struct.unpack_from("<I", data, pos)[0]
+    return data[pos + 4:pos + 4 + length], pos + 4 + length
+
+
+def chunked_digest(sections):
+    """Two-level digest per the v2 spec: 1 MB chunks framed with 0xa5,
+    top level framed with 0x5a over all chunk digests in APK order."""
+    chunk_digests = bytearray()
+    for section in sections:
+        for start in range(0, len(section), CHUNK_SIZE):
+            chunk = section[start:start + CHUNK_SIZE]
+            chunk_digests += sha256(b"\xa5" + _u32(len(chunk)) + chunk)
+    return sha256(b"\x5a" + _u32(len(chunk_digests) // 32) + chunk_digests)
+
+
+def build_v2(key, cert, sections):
+    """Build the v2 block value: PSS + PKCS#1 signatures over signed data.
+    sections = [contents of zip entries, central directory, eocd-with-
+    cd-offset-treated-as-signing-block]."""
+    digest = chunked_digest(sections)
+    digests = _lp(b"".join(_lp(_u32(a) + _lp(digest)) for a in V2_ALGORITHMS))
+    certs = _lp(_lp(cert))
+    attrs = _lp(b"")
+    signed_data = digests + certs + attrs
+    signatures = _lp(b"".join(
+        _lp(_u32(a) + _lp(_v2_sign(key, a, signed_data)))
+        for a in V2_ALGORITHMS))
+    signer = _lp(_lp(signed_data) + signatures + _lp(build_spki(key)))
+    return _lp(signer)
+
+
+def _v2_sign(key, algorithm, signed_data):
+    """Sign the signed-data content (no outer length prefix), per the
+    apksig verifier: sig.update(signedData after its length prefix)."""
+    digest = sha256(signed_data)
+    if algorithm == ALG_RSA_PSS_SHA256:
+        return pss_sign(key, digest)
+    return rsa_sign(key, digest)
+
+
+def _v2_verify(pubkey, algorithm, signature, digest):
+    if algorithm == ALG_RSA_PSS_SHA256:
+        return pss_verify(pubkey, signature, digest)
+    if algorithm == ALG_RSA_PKCS1_SHA256:
+        return rsa_verify(pubkey, signature, digest)
+    return False
+
+
+def build_signing_block(pairs):
+    """pairs: [(id, value)] -> the APK signing block that sits immediately
+    before the central directory: size | id-value pairs | size | magic."""
+    body = b""
+    for pair_id, value in pairs:
+        body += _u64(4 + len(value)) + _u32(pair_id) + value
+    size = len(body) + 8 + 16
+    return _u64(size) + body + _u64(size) + V2_MAGIC
+
+
+def _eocd_with_block_offset(eocd, offset):
+    """EOCD with its central-directory-offset field set to `offset`
+    (the v2 spec: treat the field as pointing at the signing block)."""
+    return eocd[:16] + _u32(offset) + eocd[20:]
+
+
+def _read_v2_value(raw):
+    """Locate the signing block in raw APK bytes and return the v2 block
+    value (the length-prefixed signer sequence)."""
+    eocd_pos = raw.rfind(b"PK\x05\x06")
+    cd_off = struct.unpack_from("<I", raw, eocd_pos + 16)[0]
+    size = struct.unpack_from("<Q", raw, cd_off - 24)[0]
+    block_start = cd_off - 8 - size
+    pos, end = block_start + 8, block_start + 8 + size - 24
+    while pos < end:
+        plen = struct.unpack_from("<Q", raw, pos)[0]
+        pid = struct.unpack_from("<I", raw, pos + 8)[0]
+        if pid == V2_BLOCK_ID:
+            return raw[pos + 12:pos + 8 + plen]
+        pos += 8 + plen
+    raise ValueError("no v2 block in signing block")
+
+
+def _v2_cert_chain(v2_value):
+    signers, _ = _lp_read(v2_value, 0)
+    signer, _ = _lp_read(signers, 0)
+    signed_data, p = _lp_read(signer, 0)
+    signatures, p = _lp_read(signer, p)
+    pubkey, _ = _lp_read(signer, p)
+    digests, q = _lp_read(signed_data, 0)
+    certs, q = _lp_read(signed_data, q)
+    attrs, _ = _lp_read(signed_data, q)
+    cert, _ = _lp_read(certs, 0)
+    return signed_data, digests, signatures, pubkey, cert
+
+
+def verify_v2(raw, path):
+    """Verify the v2 whole-file signature of a raw APK byte string.
+    Returns (ok, [(label, detail), ...])."""
+    report = []
+    ok = True
+
+    eocd_pos = raw.rfind(b"PK\x05\x06")
+    cd_off = struct.unpack_from("<I", raw, eocd_pos + 16)[0]
+    if cd_off < 32 or raw[cd_off - 16:cd_off] != V2_MAGIC:
+        return False, [("v2 signing block", False, "not found before CD")]
+    size = struct.unpack_from("<Q", raw, cd_off - 24)[0]
+    block_start = cd_off - 8 - size
+    aligned = (struct.unpack_from("<Q", raw, block_start)[0] == size and
+               block_start >= 0)
+    report.append(("v2 signing block located", aligned,
+                   "at offset %d, %d bytes, magic + sizes match" %
+                   (block_start, size + 8) if aligned else "malformed"))
+    ok &= aligned
+
+    pos, end = block_start + 8, block_start + 8 + size - 24
+    v2_value = None
+    while aligned and pos < end:
+        plen = struct.unpack_from("<Q", raw, pos)[0]
+        pid = struct.unpack_from("<I", raw, pos + 8)[0]
+        if pid == V2_BLOCK_ID:
+            v2_value = raw[pos + 12:pos + 8 + plen]
+        pos += 8 + plen
+
+    if v2_value is None:
+        report.append(("v2 signatures", False, "no v2 block in signing block"))
+        return False, report
+
+    signed_data, digests, signatures, pubkey, cert = _v2_cert_chain(v2_value)
+
+    def entries(seq):
+        out, p = [], 0
+        while p < len(seq):
+            item, p = _lp_read(seq, p)
+            out.append(item)
+        return out
+
+    digest_list = entries(digests)
+    signature_list = entries(signatures)
+    dig_algs = [struct.unpack_from("<I", d, 0)[0] for d in digest_list]
+    sig_algs = [struct.unpack_from("<I", s, 0)[0] for s in signature_list]
+    order_ok = dig_algs == sig_algs
+    report.append(("v2 algorithm order", order_ok,
+                   "digests == signatures: " +
+                   ", ".join("0x%04x" % a for a in sig_algs) if order_ok
+                   else "digest/signature algorithm lists differ"))
+    ok &= order_ok
+
+    pub = {"n": 0, "e": 0}
+    sig_ok = True
+    detail = ""
+    try:
+        pub = _pubkey_from_spki(pubkey)
+        signed_digest_of_data = sha256(signed_data)
+        for item in signature_list:
+            alg = struct.unpack_from("<I", item, 0)[0]
+            sig, _ = _lp_read(item, 4)
+            if not _v2_verify(pub, alg, sig, signed_digest_of_data):
+                sig_ok = False
+                detail = "algorithm 0x%04x invalid" % alg
+                break
+    except Exception as exc:
+        sig_ok = False
+        detail = repr(exc)
+    names = {ALG_RSA_PSS_SHA256: "PSS", ALG_RSA_PKCS1_SHA256: "PKCS#1"}
+    report.append(("v2 signatures over signed data", sig_ok,
+                   " + ".join(names.get(a, hex(a)) for a in sig_algs) +
+                   " verify ok" if sig_ok else detail or "BAD SIGNATURE"))
+    ok &= sig_ok
+
+    signed_digest = None
+    for item in digest_list:
+        alg = struct.unpack_from("<I", item, 0)[0]
+        if alg == ALG_RSA_PKCS1_SHA256:
+            signed_digest, _ = _lp_read(item, 4)
+    apk_digest = chunked_digest([
+        raw[:block_start],
+        raw[cd_off:eocd_pos],
+        _eocd_with_block_offset(raw[eocd_pos:], block_start),
+    ])
+    digest_ok = signed_digest == apk_digest
+    report.append(("v2 chunked digest of APK contents", digest_ok,
+                   "1 MB chunks over entries + CD + EOCD match" if digest_ok
+                   else "MISMATCH"))
+    ok &= digest_ok
+
+    spki_ok = False
+    try:
+        spki_ok = _spki_from_cert(cert) == pubkey
+    except Exception:
+        pass
+    report.append(("v2 signer identity", spki_ok,
+                   "certificate SPKI == public key" if spki_ok
+                   else "public key does not match certificate"))
+    ok &= spki_ok
+    return ok, report
+
+
+def _pubkey_from_spki(spki):
+    body, _ = _der_read(spki, 0)
+    _, p = _der_read(body, 0)                    # algorithm id
+    bits, _ = _der_read(body, p)                 # BIT STRING
+    rsapub, _ = _der_read(bits, 1)               # strip unused-bits byte
+    n_raw, q = _der_read(rsapub, 0)
+    e_raw, _ = _der_read(rsapub, q)
+    return {"n": int.from_bytes(n_raw, "big"),
+            "e": int.from_bytes(e_raw, "big")}
+
+
+def _spki_from_cert(cert):
+    body, _ = _der_read(cert, 0)
+    tbs, _ = _der_read(body, 0)
+    _, p = _der_read(tbs, 0)                     # serial
+    _, p = _der_read(tbs, p)                     # algorithm id
+    _, p = _der_read(tbs, p)                     # issuer
+    _, p = _der_read(tbs, p)                     # validity
+    _, p = _der_read(tbs, p)                     # subject
+    spki, _ = _der_full(tbs, p)
+    return spki
 
 
 # ======================================================================
@@ -769,6 +1077,7 @@ def build_v1(entries, key=None, serial=None):
 
     chunks = _split_chunks(manifest)
     sf_lines = ["Signature-Version: 1.0", "Created-By: 1.0 (apkg.py)",
+                V2_SF_ROLLBACK_ATTR,
                 "SHA-256-Digest-Manifest-Main-Attributes: " +
                 b64(sha256(chunks[0])), ""]
     for i, (name, _data) in enumerate(entries, start=1):
@@ -814,8 +1123,20 @@ def build_apk(out_path="dot-tree.apk", base=None):
             info.external_attr = 0o644 << 16
             info.compress_type = zipfile.ZIP_DEFLATED
             zf.writestr(info, data)
+
+    # v2: splice the signing block in just before the central directory.
+    raw = buf.getvalue()
+    eocd_pos = raw.rfind(b"PK\x05\x06")
+    cd_off = struct.unpack_from("<I", raw, eocd_pos + 16)[0]
+    contents, cd, eocd = raw[:cd_off], raw[cd_off:eocd_pos], raw[eocd_pos:]
+    v2_value = build_v2(key, cert,
+                        [contents, cd, _eocd_with_block_offset(eocd, cd_off)])
+    block = build_signing_block([(V2_BLOCK_ID, v2_value)])
+    final = (contents + block + cd +
+             _eocd_with_block_offset(eocd, cd_off + len(block)))
+
     with open(out_path, "wb") as fh:
-        fh.write(buf.getvalue())
+        fh.write(final)
     return out_path
 
 
@@ -854,8 +1175,10 @@ def verify_apk(path):
         ok &= good
 
     rsa = data["META-INF/CERT.RSA"]
+    v1_cert = None
     try:
         cert = _cert_from_pkcs7(rsa)
+        v1_cert = cert
         sig = _pkcs7_signature(rsa)
         pubkey = _pubkey_from_cert(cert)
         good = rsa_verify(pubkey, sig, sha256(data["META-INF/CERT.SF"]))
@@ -865,6 +1188,25 @@ def verify_apk(path):
     except Exception as exc:
         report.append(("PKCS#7 signature over CERT.SF", False, repr(exc)))
         ok = False
+
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    v2_ok, v2_report = verify_v2(raw, path)
+    for label, good, detail in v2_report:
+        report.append((label, good, detail))
+    ok &= v2_ok
+    if v2_ok and v1_cert is not None:
+        try:
+            _, _, _, _, v2_cert = _v2_cert_chain(
+                _read_v2_value(raw))
+            same = v2_cert == v1_cert
+            report.append(("v1/v2 signer identity", same,
+                           "same certificate signs both schemes" if same
+                           else "v1 and v2 certificates differ"))
+            ok &= same
+        except Exception as exc:
+            report.append(("v1/v2 signer identity", False, repr(exc)))
+            ok = False
 
     try:
         tree = decode_axml(data["AndroidManifest.xml"])

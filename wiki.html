@@ -501,7 +501,7 @@ RESPONSE  = OK SP JSON CRLF / ERR SP REASON CRLF / BYE CRLF</code></pre>
     <div class="body">
       <div class="scroll"><table>
         <tr><th>Runtime</th><th>Files</th><th>Tests</th></tr>
-        <tr><td>Python (reference)</td><td><code>dottree.py</code> · <code>stream.py</code> · <code>android.py</code> · <code>wire.py</code> · <code>server.py</code> · <code>apkg.py</code> · <code>dottree_all.py</code> (single-file build)</td><td>86 — <code>python3 -m unittest test_dottree test_e2e test_stream test_apkg</code>; <code>python3 dottree_all.py selftest</code> → 7</td></tr>
+        <tr><td>Python (reference)</td><td><code>dottree.py</code> · <code>stream.py</code> · <code>android.py</code> · <code>wire.py</code> · <code>server.py</code> · <code>apkg.py</code> · <code>dottree_all.py</code> (single-file build)</td><td>100 — <code>python3 -m unittest test_dottree test_e2e test_stream test_apkg</code>; <code>python3 dottree_all.py selftest</code> → 7</td></tr>
         <tr><td>JavaScript (this site)</td><td><code>dottree.js</code> · <code>tests.js</code></td><td>17 — <code>node tests.js</code> or the live suite above, plus 26 page checks via <code>node page_test.js</code></td></tr>
         <tr><td>Kotlin (device)</td><td><code>android-app/app/src/main/java/net/jones/dottree/*</code></td><td>on-device against the gateway</td></tr>
       </table></div>
@@ -544,21 +544,31 @@ RESPONSE  = OK SP JSON CRLF / ERR SP REASON CRLF / BYE CRLF</code></pre>
         X.509 v1 self-signed certificate and PKCS#7 detached SignedData — all written
         from scratch, all independently verified by <code>openssl</code>
         (<code>openssl smime -verify</code> → “Verification successful”).</li>
+        <li><b>APK Signing Block</b> — the v2 whole-file signature, also from scratch:
+        chunked content digests (1 MB chunks framed with <code>0xa5</code>, top level
+        framed with <code>0x5a</code>) over the zip entries, the central directory and the
+        EOCD (with its CD-offset field treated as pointing at the signing block, exactly
+        as the spec requires); PSS (0x0101) and PKCS#1 (0x0103) signatures over the signed
+        data; the <code>X-Android-APK-Signed: 2</code> rollback-protection attribute in
+        <code>CERT.SF</code>; <code>targetSdk 30</code>, so Android 11+ accepts the APK.</li>
       </ul>
       <h3>Verification, no SDK involved</h3>
       <p><code>python3 apkg.py verify dot-tree.apk</code> re-checks zip CRCs, required
-      entries, recomputed MANIFEST/SF digests, the RSA signature, a full decode of the
-      binary manifest and a structural audit of the dex — 7 ok lines. 19 unit tests cover
-      the AXML round trip, dex tables, crypto round trips and tamper detection. targetSdk 28
-      / minSdk 21 is chosen so v1-only signing suffices (Android 11+ requires v2 only from
-      targetSdk 30). Keys are generated fresh per build: uninstall an older install before
+      entries, recomputed MANIFEST/SF digests, the v1 PKCS#7 signature, the v2 signing
+      block (location, algorithm order, both signatures, chunked digest, signer
+      identity), a full decode of the binary manifest and a structural audit of the dex —
+      13 ok lines. 33 unit tests cover the AXML round trip, dex tables, crypto round
+      trips, PSS interop and tamper detection (flipping a byte in the entries, the
+      central directory, or the signature itself is caught). Every signature is also
+      verified by an independent implementation: <code>openssl dgst</code> accepts both
+      the PSS and PKCS#1 signatures, and <code>openssl smime -verify</code> accepts the
+      v1 PKCS#7. Keys are generated fresh per build: uninstall an older install before
       sideloading a new build, since the signature changes.</p>
       <h3>Remaining checklist</h3>
       <ul>
         <li>install test on a real device (<code>adb install dot-tree.apk</code>)</li>
         <li>native engine on device — standalone Kotlin simulator, no hub</li>
         <li>hardware bindings on device (torch, sensors, haptics, telephony)</li>
-        <li>v2 signature scheme in pure Python + targetSdk 30+</li>
         <li>Play “certified” signing — a console/account step, not code</li>
       </ul>
     </div>

@@ -215,6 +215,194 @@ class TestV1Signature(unittest.TestCase):
         self.assertNotEqual(manifest, tampered)
 
 
+class TestPss(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.key = apkg.gen_rsa()
+        cls.pub = {"n": cls.key["n"], "e": cls.key["e"]}
+
+    def test_round_trip(self):
+        digest = apkg.sha256(b"pss payload")
+        sig = apkg.pss_sign(self.key, digest)
+        self.assertEqual(len(sig), 256)
+        self.assertTrue(apkg.pss_verify(self.pub, sig, digest))
+        self.assertFalse(apkg.pss_verify(self.pub, sig, apkg.sha256(b"x")))
+
+    def test_salt_is_random(self):
+        digest = apkg.sha256(b"pss payload")
+        self.assertNotEqual(apkg.pss_sign(self.key, digest),
+                            apkg.pss_sign(self.key, digest))
+
+    def test_modulus_full_width(self):
+        self.assertEqual(self.key["n"].bit_length(), 2048)
+
+    @unittest.skipUnless(HAVE_OPENSSL, "openssl not available")
+    def test_openssl_interop(self):
+        key_der = apkg.der(0x30,
+                           apkg.der_int(0) + apkg.der_int(self.key["n"]) +
+                           apkg.der_int(self.key["e"]) +
+                           apkg.der_int(self.key["d"]) +
+                           apkg.der_int(self.key["p"]) +
+                           apkg.der_int(self.key["q"]) +
+                           apkg.der_int(self.key["d"] % (self.key["p"] - 1)) +
+                           apkg.der_int(self.key["d"] % (self.key["q"] - 1)) +
+                           apkg.der_int(pow(self.key["q"], -1, self.key["p"])))
+        spki = apkg.build_spki(self.key)
+        content = b"openssl pss interop content"
+        digest = apkg.sha256(content)
+        mine = apkg.pss_sign(self.key, digest)
+        with tempfile.TemporaryDirectory() as d:
+            kpath, spath, cpath, mpath, opath = (
+                os.path.join(d, n) for n in
+                ("key.der", "spki.der", "content.bin", "mine.sig",
+                 "ossl.sig"))
+            for path, blob in ((kpath, key_der), (spath, spki),
+                               (cpath, content), (mpath, mine)):
+                with open(path, "wb") as fh:
+                    fh.write(blob)
+            pem = subprocess.run(
+                ["openssl", "pkey", "-inform", "DER", "-in", kpath],
+                capture_output=True)
+            self.assertEqual(pem.returncode, 0, pem.stderr)
+            with open(os.path.join(d, "key.pem"), "wb") as fh:
+                fh.write(pem.stdout)
+            pub = subprocess.run(
+                ["openssl", "pkey", "-pubin", "-inform", "DER", "-in",
+                 spath, "-out", os.path.join(d, "pub.pem")],
+                capture_output=True)
+            self.assertEqual(pub.returncode, 0, pub.stderr)
+            theirs = subprocess.run(
+                ["openssl", "dgst", "-sha256", "-sign",
+                 os.path.join(d, "key.pem"), "-sigopt",
+                 "rsa_padding_mode:pss", "-sigopt", "rsa_pss_saltlen:32",
+                 "-sigopt", "rsa_mgf1_md:sha256", "-out", opath, cpath],
+                capture_output=True)
+            self.assertEqual(theirs.returncode, 0, theirs.stderr)
+            check = subprocess.run(
+                ["openssl", "dgst", "-sha256", "-verify",
+                 os.path.join(d, "pub.pem"), "-sigopt",
+                 "rsa_padding_mode:pss", "-sigopt", "rsa_pss_saltlen:32",
+                 "-sigopt", "rsa_mgf1_md:sha256", "-signature", mpath,
+                 cpath], capture_output=True)
+            self.assertEqual(check.returncode, 0, check.stderr)
+            with open(opath, "rb") as fh:
+                self.assertTrue(apkg.pss_verify(self.pub, fh.read(), digest),
+                                "openssl PSS signature rejected by apkg")
+
+
+class TestV2(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp()
+        cls.apk = os.path.join(cls.dir, "v2.apk")
+        apkg.build_apk(cls.apk, base=os.path.dirname(
+            os.path.abspath(__file__)))
+        with open(cls.apk, "rb") as fh:
+            cls.raw = fh.read()
+        cls.v2_value = apkg._read_v2_value(cls.raw)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir)
+
+    def test_chunked_digest_framing(self):
+        chunk = b"x" * 5
+        expected = apkg.sha256(
+            b"\x5a" + struct.pack("<I", 1) +
+            apkg.sha256(b"\xa5" + struct.pack("<I", 5) + chunk))
+        self.assertEqual(apkg.chunked_digest([chunk, b""]), expected)
+        data = b"y" * (apkg.CHUNK_SIZE + 1)
+        expected = apkg.sha256(
+            b"\x5a" + struct.pack("<I", 2) +
+            apkg.sha256(b"\xa5" + struct.pack("<I", apkg.CHUNK_SIZE) +
+                        data[:apkg.CHUNK_SIZE]) +
+            apkg.sha256(b"\xa5" + struct.pack("<I", 1) + data[-1:]))
+        self.assertEqual(apkg.chunked_digest([data]), expected)
+
+    def test_signing_block_layout(self):
+        eocd_pos = self.raw.rfind(b"PK\x05\x06")
+        cd_off = struct.unpack_from("<I", self.raw, eocd_pos + 16)[0]
+        size = struct.unpack_from("<Q", self.raw, cd_off - 24)[0]
+        block_start = cd_off - 8 - size
+        self.assertEqual(struct.unpack_from("<Q", self.raw, block_start)[0],
+                         size)
+        self.assertEqual(self.raw[cd_off - 16:cd_off], apkg.V2_MAGIC)
+        pair_len = struct.unpack_from("<Q", self.raw, block_start + 8)[0]
+        pair_id = struct.unpack_from("<I", self.raw, block_start + 16)[0]
+        self.assertEqual(pair_id, apkg.V2_BLOCK_ID)
+        self.assertEqual(pair_len, 4 + len(self.v2_value))
+        self.assertEqual(size, pair_len + 8 + 8 + 16)
+        self.assertEqual(block_start + 8 + size, cd_off)
+
+    def test_verify_v2_passes(self):
+        ok, report = apkg.verify_v2(self.raw, self.apk)
+        self.assertTrue(ok, report)
+
+    def test_zip_still_reads_after_block_insertion(self):
+        with zipfile.ZipFile(self.apk) as zf:
+            self.assertIsNone(zf.testzip())
+            self.assertTrue(zf.read("assets/index.html"))
+
+    def test_tamper_contents_detected(self):
+        eocd_pos = self.raw.rfind(b"PK\x05\x06")
+        cd_off = struct.unpack_from("<I", self.raw, eocd_pos + 16)[0]
+        idx = cd_off // 2
+        tampered = self.raw[:idx] + bytes([self.raw[idx] ^ 0x01]) + \
+            self.raw[idx + 1:]
+        ok, report = apkg.verify_v2(tampered, self.apk)
+        self.assertFalse(ok, report)
+        digest_checks = [good for name, good, _ in report
+                         if "chunked digest" in name]
+        self.assertEqual(digest_checks, [False])
+
+    def test_tamper_central_directory_detected(self):
+        eocd_pos = self.raw.rfind(b"PK\x05\x06")
+        cd_off = struct.unpack_from("<I", self.raw, eocd_pos + 16)[0]
+        idx = cd_off + (eocd_pos - cd_off) // 2
+        tampered = self.raw[:idx] + bytes([self.raw[idx] ^ 0x01]) + \
+            self.raw[idx + 1:]
+        ok, report = apkg.verify_v2(tampered, self.apk)
+        self.assertFalse(ok, report)
+
+    def test_tamper_signed_data_detected(self):
+        eocd_pos = self.raw.rfind(b"PK\x05\x06")
+        cd_off = struct.unpack_from("<I", self.raw, eocd_pos + 16)[0]
+        size = struct.unpack_from("<Q", self.raw, cd_off - 24)[0]
+        block_start = cd_off - 8 - size
+        idx = block_start + size - 40          # inside the signature bytes
+        tampered = self.raw[:idx] + bytes([self.raw[idx] ^ 0x01]) + \
+            self.raw[idx + 1:]
+        ok, report = apkg.verify_v2(tampered, self.apk)
+        self.assertFalse(ok, report)
+        sig_checks = [good for name, good, _ in report
+                      if "signatures over signed data" in name]
+        self.assertEqual(sig_checks, [False])
+
+    def test_rollback_attribute_in_sf(self):
+        with zipfile.ZipFile(self.apk) as zf:
+            sf = zf.read("META-INF/CERT.SF")
+        self.assertIn(b"X-Android-APK-Signed: 2", sf)
+
+    def test_manifest_target_sdk_30(self):
+        with zipfile.ZipFile(self.apk) as zf:
+            tree = apkg.decode_axml(zf.read("AndroidManifest.xml"))
+        sdk = [child for child in tree.children if child.tag == "uses-sdk"][0]
+        attrs = {n.split("|")[0]: v for _ns, n, _k, v in sdk.attrs}
+        self.assertEqual(attrs["targetSdkVersion"], 30)
+        self.assertEqual(attrs["minSdkVersion"], 21)
+
+    def test_algorithms_both_present(self):
+        signed_data, digests, signatures, pubkey, cert = \
+            apkg._v2_cert_chain(self.v2_value)
+        algs = []
+        p = 0
+        while p < len(signatures):
+            item, p = apkg._lp_read(signatures, p)
+            algs.append(struct.unpack_from("<I", item, 0)[0])
+        self.assertEqual(algs, [apkg.ALG_RSA_PSS_SHA256,
+                                apkg.ALG_RSA_PKCS1_SHA256])
+
+
 class TestApk(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
