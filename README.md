@@ -63,7 +63,7 @@ The single file `dottree_all.py` contains the whole system. The modular layout:
 | `page_test.js` | Headless smoke test of the combined page: runs its real inline script against a fake DOM and drives every control, including pixel rendering and tap-to-copy |
 | `apkg.py` | Independent APK runner toolkit, pure Python from scratch: AXML encoder, DEX writer, RSA/X.509/PKCS#7 crypto, v1 JAR signing, APK Signature Scheme v2 (PSS + PKCS#1 whole-file signature), zip assembly, verifier |
 | `test_apkg.py` | 33 unit tests for the APK packer (AXML round trip, dex audit, crypto, PSS interop with openssl, signatures, tamper detection) |
-| `dot-tree.apk` | The built deliverable: signed 38.5 KB APK (v1 + v2 signatures, targetSdk 30) that runs the whole live system offline in a WebView |
+| `dot-tree.apk` | The built deliverable: signed ~41 KB APK (v1 + v2 signatures, targetSdk 30) that runs the whole live system offline in a WebView |
 | `tools/apksig-check/` | Validate `dot-tree.apk` with the official Android apksig verifier on a plain JDK |
 | `tools/kotlin-check/` | Compile the app's embedded Kotlin engine with the real Kotlin compiler on a plain JVM: 42-check end-to-end harness plus a 143-scenario conformance file run identically through the Python, JS and Kotlin implementations (no Android SDK) |
 | `android-app/` | Android APK project: embedded standalone Kotlin engine (no hub required) plus bindings to real device APIs |
