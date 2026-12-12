@@ -1,0 +1,536 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DotTree — architecture wiki</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: ui-monospace, Menlo, Consolas, monospace; background:#0b0d12; color:#cfd6e4; }
+  a { color:#6ea8ff; text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  header { position:sticky; top:0; z-index:5; background:rgba(11,13,18,.92); backdrop-filter:blur(8px);
+           border-bottom:1px solid #232838; padding:14px 20px; }
+  header .bar { max-width:920px; margin:0 auto; display:flex; align-items:center; gap:14px; }
+  header h1 { margin:0; font-size:17px; color:#e8ecf5; flex:1; }
+  header h1 .dot { color:#e0a458; }
+  header .tag { font-size:11px; color:#8b93a7; border:1px solid #232838; border-radius:20px; padding:3px 10px; white-space:nowrap; }
+  .home { font-size:12px; border:1px solid #2c3347; border-radius:6px; padding:6px 11px; color:#cfd6e4;
+          background:#1b2233; white-space:nowrap; }
+  .home:hover { background:#243049; text-decoration:none; }
+  .wrap { max-width:920px; margin:0 auto; padding:22px 20px 70px; }
+  .intro { background:#11141d; border:1px solid #232838; border-radius:10px; padding:16px 18px;
+           font-size:13px; line-height:1.75; }
+  .intro b { color:#e8ecf5; }
+  .toolbar { display:flex; gap:8px; margin:18px 0 12px; flex-wrap:wrap; align-items:center; }
+  .toolbar span { font-size:11px; color:#5b6274; margin-left:auto; }
+  button { background:#1b2233; color:#cfd6e4; border:1px solid #2c3347; border-radius:6px;
+           padding:6px 11px; font-family:inherit; font-size:12px; cursor:pointer; }
+  button:hover { background:#243049; }
+  details { background:#11141d; border:1px solid #232838; border-radius:10px; margin-bottom:10px; overflow:hidden; }
+  details[open] { border-color:#2c3a55; }
+  summary { list-style:none; cursor:pointer; padding:13px 16px; display:flex; align-items:center; gap:12px;
+            font-size:13.5px; color:#e8ecf5; user-select:none; }
+  summary::-webkit-details-marker { display:none; }
+  summary:hover { background:#141926; }
+  .num { color:#5b6274; font-size:11px; min-width:22px; }
+  .chev { margin-left:auto; color:#5b6274; transition:transform .18s ease; font-size:11px; }
+  details[open] .chev { transform:rotate(90deg); color:#8b93a7; }
+  .body { padding:2px 18px 18px; font-size:12.5px; line-height:1.8; color:#c0c7d8; }
+  .body h3 { font-size:12px; color:#8b93a7; margin:18px 0 6px; font-weight:normal; letter-spacing:.4px; }
+  .body p { margin:8px 0; }
+  code { background:#0b0d12; border:1px solid #1c2130; border-radius:4px; padding:1px 6px;
+         color:#e0a458; font-size:11.5px; }
+  pre { background:#0b0d12; border:1px solid #1c2130; border-radius:8px; padding:12px 14px;
+        overflow-x:auto; font-size:11.5px; line-height:1.65; margin:10px 0; }
+  pre code { border:none; background:none; padding:0; color:#cfd6e4; }
+  .scroll { overflow-x:auto; border:1px solid #1c2130; border-radius:8px; }
+  table { width:100%; border-collapse:collapse; font-size:11.5px; min-width:560px; }
+  th { text-align:left; color:#8b93a7; font-weight:normal; padding:7px 10px; border-bottom:1px solid #232838;
+       white-space:nowrap; }
+  td { padding:7px 10px; border-bottom:1px solid #1c2130; vertical-align:top; }
+  tr:last-child td { border-bottom:none; }
+  tr:hover td { background:#141926; }
+  td code { white-space:nowrap; }
+  .k { color:#6fbf8f; }
+  .note { color:#8b93a7; font-size:11.5px; }
+  .quote { border-left:3px solid #e0a458; padding:8px 14px; margin:10px 0; color:#e8ecf5;
+           background:#0b0d12; border-radius:0 8px 8px 0; font-size:13px; }
+  ul { margin:8px 0; padding-left:20px; }
+  li { margin:4px 0; }
+  @media (max-width: 640px) {
+    header { padding:12px 14px; }
+    header .bar { gap:8px; }
+    header h1 { font-size:15px; }
+    header .tag { display:none; }
+    .wrap { padding:16px 12px 60px; }
+    .body { padding:2px 12px 14px; font-size:12px; }
+    summary { padding:11px 12px; font-size:12.5px; }
+    pre { font-size:11px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>DotTree<span class="dot">.</span>wiki</h1>
+    <span class="tag">the "?" page — everything about the architecture</span>
+    <a class="home" href="index.html">← live test site</a>
+  </div>
+</header>
+<div class="wrap">
+
+  <div class="intro">
+    <b>DotTree</b> is a single, worldwide, hierarchical address space for <b>everything that can be
+    discovered, read, or changed</b> — devices, services, data, commands, pixels, permissions.
+    An address is labels separated <b>only by dots</b>. The value of a thing is part of its address:
+    <code>…light.ceiling.on.true</code>. Reading and writing use the <b>identical address</b>. The tree is
+    rooted in DNS, written root-first, so ownership and delegation reuse existing internet
+    infrastructure. Real-time media rides on <b>DotStream</b>, a change-based multidimensional
+    streaming codec with drop-late timing. Every section below is expandable.
+  </div>
+
+  <div class="toolbar">
+    <button id="expandAll">expand all</button>
+    <button id="collapseAll">collapse all</button>
+    <span>sections are deep-linkable — the URL updates as you open them</span>
+  </div>
+
+  <details id="what" open>
+    <summary><span class="num">01</span>What DotTree is<span class="chev">▶</span></summary>
+    <div class="body">
+      <p>One character — the dot — addresses everything. There are no slashes, no query strings,
+      no key/value syntax, no other structural characters, ever. The same grammar names a lamp,
+      a pixel, a camera command, a runtime permission, and a streaming configuration.</p>
+      <pre><code>net.jones.home.ground.livingroom.light.ceiling.on.true
+net.jones.phone.screen.pixel.10.5.color.255.80.0
+net.jones.phone.cam.back.capture.photo
+net.jones.phone.android.perms.app."com.instagram".cam.granted.true</code></pre>
+      <p>Discovery, introspection, and control are all done by <b>naming</b> — there is no separate
+      command syntax. Read address == write address. Every write emits an event. Every node is
+      self-describing through five reserved extensions.</p>
+      <div class="quote">Design test: a stranger with only the name must be able to reach the thing, and a
+      local user must be able to say less because their context already knows — without ever
+      introducing a new character.</div>
+    </div>
+  </details>
+
+  <details id="grammar">
+    <summary><span class="num">02</span>Address grammar — dots, values, invariants<span class="chev">▶</span></summary>
+    <div class="body">
+      <h3>ABNF</h3>
+      <pre><code>address      = absolute / relative
+absolute     = root-label 1*("." segment)        ; head is a public root label
+relative     = segment *("." segment)
+segment      = label / index / value / wildcard
+label        = ALPHA *( ALPHA / DIGIT / "-" / "_" ) / quoted
+index        = 1*DIGIT                           ; numeric mid-address: coordinates, frames
+value        = number / quoted                   ; terminates the address
+number       = 1*DIGIT *( "." 1*DIGIT )          ; dot-decimal = ONE value (21.5, 255.0.0)
+quoted       = %x22 *( chars-without-quote ) %x22 ; opaque, may contain dots ("com.instagram")
+wildcard     = "*"</code></pre>
+      <h3>Index vs value — the one subtle rule</h3>
+      <p>A number is a <b>value</b> only when it terminates the address and its parent is a Leaf.
+      Everywhere else a number is an <b>index</b>. A trailing numeric chain binds as one tuple
+      value when the parent is a Leaf (<code>color.255.0.0</code>) and as nested indices when the
+      parent is a Container (<code>pixel.540.960</code> — x-coordinate 540, y-coordinate 960).
+      Dot-decimal numbers are stored <b>verbatim</b>: <code>16.9</code> is a 2-D point,
+      <code>255.80.0</code> is a color; whether it is decimal or tuple is the leaf schema's call.</p>
+      <h3>Hard invariants</h3>
+      <ul>
+        <li>The dot is the <b>only</b> structural character. No <code>/ ? = &amp; #</code>, no spaces.</li>
+        <li>No empty segments — dots are never adjacent, leading, or trailing.</li>
+        <li>A value terminates the address; nothing exists below it.</li>
+        <li>One namespace worldwide, rooted in public root labels.</li>
+        <li>Read address == write address. Failed resolution is a typed error, never a silent miss.</li>
+      </ul>
+    </div>
+  </details>
+
+  <details id="nodes">
+    <summary><span class="num">03</span>Node kinds — exactly three, plus states and vobjects<span class="chev">▶</span></summary>
+    <div class="body">
+      <div class="scroll"><table>
+        <tr><th>Kind</th><th>Children?</th><th>Value?</th><th>Reading it returns</th></tr>
+        <tr><td><span class="k">container</span></td><td>yes</td><td>no</td><td>sorted list of children</td></tr>
+        <tr><td><span class="k">choice</span></td><td>yes — its possible states, mutually exclusive</td><td>no</td><td>name of the active child</td></tr>
+        <tr><td><span class="k">leaf</span></td><td>no</td><td>yes</td><td>its value</td></tr>
+        <tr><td><span class="k">state</span></td><td>—</td><td>—</td><td><code>true</code> iff its choice is active on it</td></tr>
+        <tr><td><span class="k">vobject</span></td><td>flat property map</td><td>—</td><td>whole object as a map — one read feeds a renderer</td></tr>
+      </table></div>
+      <p>A Choice's children are its states. Writing to one child makes it active and <b>implicitly
+      de-asserts all siblings</b>. A boolean is a Choice with two children (<code>true</code> /
+      <code>false</code>). Writing to the Choice itself asserts its <b>affirmative default</b>
+      (<code>…on</code> written → <code>on.true</code>). Choices start active at their default.</p>
+      <p>A <b>command</b> is just a transient state the target reacts to — same grammar as any
+      state: <code>…coffee.program.espresso.start</code>, <code>…cam.back.capture.photo</code>.</p>
+    </div>
+  </details>
+
+  <details id="semantics">
+    <summary><span class="num">04</span>Read / write semantics — one table, no special cases<span class="chev">▶</span></summary>
+    <div class="body">
+      <div class="scroll"><table>
+        <tr><th>Operation</th><th>Address form</th><th>Meaning</th></tr>
+        <tr><td>read</td><td><code>…ceiling.on</code></td><td>returns active child (<code>true</code>)</td></tr>
+        <tr><td>write state</td><td><code>…ceiling.on.true</code></td><td>assert state; de-assert siblings</td></tr>
+        <tr><td>write default</td><td><code>…ceiling.on</code> (write)</td><td>assert the affirmative default</td></tr>
+        <tr><td>write value</td><td><code>…ceiling.brightness.45</code></td><td>set leaf value</td></tr>
+        <tr><td>group write</td><td><code>…light.*.on.false</code></td><td>write to every match, returns a map</td></tr>
+        <tr><td>list</td><td><code>…light</code> (read)</td><td>children</td></tr>
+        <tr><td>predicate read</td><td><code>…brightness.45</code> (read)</td><td><code>true</code> iff brightness is 45</td></tr>
+        <tr><td>command</td><td><code>…capture.photo</code></td><td>transient state the device reacts to</td></tr>
+      </table></div>
+      <p>Every write appends to the node's <code>.events</code>. Writes to containers, writes to
+      reserved extensions, unknown states, and unresolvable addresses are all typed
+      <code>DotTreeError</code>s — never silent.</p>
+    </div>
+  </details>
+
+  <details id="resolution">
+    <summary><span class="num">05</span>Resolution — absolute, relative, scopes, wildcards<span class="chev">▶</span></summary>
+    <div class="body">
+      <h3>Absolute</h3>
+      <p>An address whose head is a public root label (<code>com net org io gov edu</code>) is
+      <b>absolute</b> and resolves from the tree root:
+      <code>net.jones.home.ground.livingroom.light.ceiling.on</code></p>
+      <h3>Relative + scope stack</h3>
+      <p>A requester (app, wall panel, service) carries a scope — an address prefix it is
+      "inside of". Resolution of a relative address:</p>
+      <ul>
+        <li>try to match the head segment against the current scope's children;</li>
+        <li>on no match, move the scope <b>up one level</b> and retry;</li>
+        <li>at the root without a match → the address <b>fails</b>. It can never accidentally
+        address a foreign subtree.</li>
+      </ul>
+      <pre><code># panel scoped to net.jones.home.ground.livingroom
+light.ceiling.on          → true
+light.ceiling.on.false    → turn off
+light.*.on.false          → every light in the room off
+kitchen.light             → ERR — foreign subtree, always</code></pre>
+      <h3>Wildcards</h3>
+      <p><code>*</code> matches exactly one segment at its position and rides the tree like any
+      segment. A write with a wildcard is a <b>group write</b> applied to every match; the
+      response is a map of <code>address → result</code>
+      (<code>pixel.*.*.color.0.0.0</code> touches all 576 pixels of the demo screen).</p>
+    </div>
+  </details>
+
+  <details id="extensions">
+    <summary><span class="num">06</span>Reserved extensions — every node is self-describing<span class="chev">▶</span></summary>
+    <div class="body">
+      <div class="scroll"><table>
+        <tr><th>Extension</th><th>Returns</th></tr>
+        <tr><td><code>.meta</code></td><td>name, kind, address, type, location, owner, firmware</td></tr>
+        <tr><td><code>.schema</code></td><td>legal children / states + default / value ranges</td></tr>
+        <tr><td><code>.status</code></td><td>reachability, health, last-seen</td></tr>
+        <tr><td><code>.events</code></td><td>recent state changes of this node</td></tr>
+        <tr><td><code>.acl</code></td><td>who may read / write — principals, app packages, scopes</td></tr>
+      </table></div>
+      <p>The names are reserved on every node and cannot be overridden. They are <b>read-only</b> —
+      writing them is a typed error. Android's permission model is expressed as
+      <code>.acl</code>: <code>screen.acl</code> → <code>write: ["net.jones.phone", "android.systemui"]</code>.</p>
+    </div>
+  </details>
+
+  <details id="dns">
+    <summary><span class="num">07</span>Worldwide reach — DNS mapping<span class="chev">▶</span></summary>
+    <div class="body">
+      <p>Addresses are written <b>root-first</b>; the resolver reverses the labels and maps onto
+      DNS delegation, so ownership, delegation, and caching reuse existing DNS:</p>
+      <pre><code>net.jones.home.ground.livingroom.light.ceiling
+   → DNS name  ceiling.light.livingroom.ground.home.jones.net</code></pre>
+      <p>Static aspects (<code>.meta</code>, <code>.schema</code>) can be published as TXT records.
+      Dynamic state and writes go to the zone's resolver service. Transport is an implementation
+      detail and never appears inside an address.</p>
+    </div>
+  </details>
+
+  <details id="example">
+    <summary><span class="num">08</span>Worked example — one light, complete life cycle<span class="chev">▶</span></summary>
+    <div class="body">
+      <pre><code># discover (from anywhere on the internet)
+…ceiling.meta      → { type: "light.dimmable", room: "livingroom", firmware: "2.4.1" }
+…ceiling.schema    → { on: [true,false], brightness: 0–100 }
+
+# read
+…ceiling.on        → true
+…ceiling.brightness → 80
+
+# control
+…ceiling.on.false            turn off
+…ceiling.on.true             turn on
+…ceiling.brightness.45       dim to 45%
+
+# relative, from a panel scoped to the room
+light.ceiling.on             → true
+light.*.on.false             every light in the room off
+
+# health
+light.ceiling.status         → { reachable: true, last_seen: "2s ago" }</code></pre>
+      <p>Try all of these live on the <a href="index.html">test site's playground</a> — the same
+      tree is built there in your browser.</p>
+    </div>
+  </details>
+
+  <details id="android">
+    <summary><span class="num">09</span>The Android profile — an entire device as addresses<span class="chev">▶</span></summary>
+    <div class="body">
+      <p>Every Android device publishes the same subtree skeleton under its root
+      (<code>net.&lt;owner&gt;.phone</code>), so any client can drive any device from the name alone:</p>
+      <pre><code>net.jones.phone
+├ screen      on · brightness · rotation · darkmode · refresh · width · height · density
+│             pixel.&lt;x&gt;.&lt;y&gt;.color.&lt;R.G.B&gt;          indices, not values
+│   vec       obj.&lt;id&gt; → shape · at · size · r · from · to · text · color · width · z · visible
+│   vec.stream  mode · fps · ttl · quantize · key.interval · resync · stats.*
+├ cam         back · front → on · torch · zoom · fps · focus.mode · capture.photo · capture.last.data
+├ audio       mic (mute · gain · level) · speaker.volume · route
+├ sensor      accel.reading · gyro · proximity.cm · light.lux · pressure.hpa · orientation · gps
+├ radio       wifi · bt · nfc
+├ telephony   state · signal · data
+├ haptic      intensity · vibrate
+├ notif       count · sound · clear
+├ input       touch.x · touch.y · touch.down · back
+├ clipboard   text
+├ power       battery.level · charging · saver · usb
+└ android     perms.app."com.package".cam|mic|location.granted</code></pre>
+      <ul>
+        <li>Colors are dot-decimal tuple values (<code>255.0.0</code>, optional alpha
+        <code>255.0.0.128</code>); named colors remain Choices.</li>
+        <li>Timestamps and coordinates are <b>index chains</b>, so a frame, a sensor reading, or a
+        log line is itself an address.</li>
+        <li>Permissions are <b>nodes</b>: an app's scope is its quoted package
+        (<code>app."com.instagram"</code>) — Android's permission model as addresses.</li>
+        <li>Negative tuples (accelerometer −9.81) are stored verbatim; streaming quantization
+        applies to non-negative dimensions only.</li>
+      </ul>
+    </div>
+  </details>
+
+  <details id="vector">
+    <summary><span class="num">10</span>Vector display — there is no draw API<span class="chev">▶</span></summary>
+    <div class="body">
+      <p>The screen has two compositing layers under one node: the raster
+      (<code>screen.pixel.&lt;x&gt;.&lt;y&gt;.color</code>) and the vector display list
+      (<code>screen.vec.obj.&lt;id&gt;</code>), composited over the raster by <code>z</code> order.</p>
+      <p>A vector object is a <b><code>vobject</code></b> node; every property is a child address.
+      <b>A property write <i>is</i> the render instruction</b> — the renderer subscribes to
+      <code>.events</code> (or polls) and recomposites:</p>
+      <pre><code>screen.vec.obj.7.shape.circle        make object 7 a circle
+screen.vec.obj.7.at.16.9             move it — one dotted write
+screen.vec.obj.7.color.255.80.0      recolor it
+screen.vec.obj.7.visible.true        show it
+screen.vec.obj.*.visible.false       clear the whole display list</code></pre>
+      <p>Reading a <code>vobject</code> returns a flat property map — one read feeds a renderer.
+      Group ops are the batch API. Device-driven animation is just the device writing the same
+      addresses: a bouncing circle animated by the phone and a user dragging a shape are
+      indistinguishable in <code>.events</code>.</p>
+    </div>
+  </details>
+
+  <details id="stream">
+    <summary><span class="num">11</span>DotStream — real-time multidimensional streaming<span class="chev">▶</span></summary>
+    <div class="body">
+      <p>Writing every property every frame would flood <code>.events</code> and the wire. The
+      display list therefore has a real-time transport that is still pure addressing:
+      <b>DotStream</b>. A frame is a multidimensional vector snapshot
+      <code>{object_id: {property: value}}</code> with the same verbatim dot-tuples
+      (<code>"16.9"</code> is a 2-D point, <code>"255.80.0"</code> a 3-D color). One character
+      still separates everything — the transport just stops re-sending what did not change.</p>
+      <h3>Packet format (one line of JSON, rides any channel)</h3>
+      <pre><code>{"t": 1700000000123, "ttl": 120, "k": 0, "d": {"0": {"at": [17, 9]}}}</code></pre>
+      <div class="scroll"><table>
+        <tr><th>Field</th><th>Meaning</th></tr>
+        <tr><td><code>t</code></td><td>sender timestamp, ms</td></tr>
+        <tr><td><code>ttl</code></td><td>delivery deadline — receiver must apply before <code>t + ttl</code></td></tr>
+        <tr><td><code>k</code></td><td>1 = keyframe (full snapshot) · 0 = delta (changed properties only)</td></tr>
+        <tr><td><code>d</code></td><td><code>{object_id: {property: value}}</code>; dot-tuples travel as per-dimension arrays</td></tr>
+      </table></div>
+      <h3>The five rules</h3>
+      <ul>
+        <li><b>Change-based compression.</b> Only properties that changed since the last
+        <i>delivered</i> frame go on the wire; dot-tuples are split into per-dimension integers
+        quantized to a configurable step (<code>at.16.9</code> → <code>[16, 9]</code>). Nothing
+        changed → nothing sent.</li>
+        <li><b>Keyframes.</b> Every <code>key.interval</code> frames, on request, or on first frame
+        a full snapshot (<code>k: 1</code>) is sent so late joiners and post-loss receivers resync.</li>
+        <li><b>Timing, not retransmission.</b> A packet seen past its deadline is <b>dropped</b> —
+        stale geometry is never rendered — and the next packet is automatically a keyframe.
+        An old position is worthless; skip it, resync.</li>
+        <li><b>Adaptive.</b> Under sustained loss (&gt;10% over ≥20 frames) the encoder halves the
+        key interval so receivers recover faster.</li>
+        <li><b>Decoded state lands back on the tree.</b> The receiver applies each delivered
+        property as a plain write (<code>screen.vec.obj.0.at.17.9</code>) — renderers, logs, and
+        <code>.events</code> cannot tell a streamed frame from a direct write.</li>
+      </ul>
+      <h3>The stream is administered with addresses</h3>
+      <pre><code>screen.vec.stream.mode.live        stream on (choice: live / off)
+screen.vec.stream.fps.30           tick rate 1–60
+screen.vec.stream.ttl.120          delivery deadline, ms
+screen.vec.stream.quantize.2       per-dimension quantization step
+screen.vec.stream.key.interval.30  keyframe cadence
+screen.vec.stream.resync.request   command: force a keyframe now
+screen.vec.stream.stats.ratio      wire bytes / raw bytes — the compression ratio
+screen.vec.stream.stats.dropped    packets that missed their deadline</code></pre>
+      <p>The same packet format carries <b>any</b> multidimensional remote input/output — the
+      vector display is the first consumer, not a special case.</p>
+    </div>
+  </details>
+
+  <details id="space">
+    <summary><span class="num">12</span>Full Android address space — reference table<span class="chev">▶</span></summary>
+    <div class="body">
+      <div class="scroll"><table>
+        <tr><th>Address (relative to device root)</th><th>Kind</th><th>Meaning</th></tr>
+        <tr><td><code>screen.on</code> · <code>.rotation</code> · <code>.darkmode</code></td><td>Choice</td><td>display power / orientation / theme</td></tr>
+        <tr><td><code>screen.brightness</code> · <code>.refresh</code></td><td>Leaf (range)</td><td>backlight 0–100, Hz 30–120</td></tr>
+        <tr><td><code>screen.width</code> · <code>.height</code> · <code>.density</code></td><td>Leaf</td><td>display metrics</td></tr>
+        <tr><td><code>screen.pixel.&lt;x&gt;.&lt;y&gt;.color</code></td><td>Leaf</td><td>raster layer, dot-decimal RGB</td></tr>
+        <tr><td><code>screen.vec.obj.&lt;id&gt;.*</code></td><td>VObject</td><td>vector display list</td></tr>
+        <tr><td><code>screen.vec.stream.*</code></td><td>mixed</td><td>DotStream config + live statistics</td></tr>
+        <tr><td><code>cam.back.on</code> · <code>.torch</code> · <code>.zoom</code> · <code>.fps</code></td><td>Choice / Leaf</td><td>camera power, flash, zoom, rate</td></tr>
+        <tr><td><code>cam.back.focus.mode</code></td><td>Choice</td><td>auto / macro / continuous</td></tr>
+        <tr><td><code>cam.back.capture.photo</code></td><td>command</td><td>transient trigger (state <code>start</code>)</td></tr>
+        <tr><td><code>cam.back.capture.last.data</code></td><td>Leaf</td><td>result of the last capture</td></tr>
+        <tr><td><code>cam.front.on</code></td><td>Choice</td><td>front camera</td></tr>
+        <tr><td><code>audio.mic.mute</code> · <code>.gain</code> · <code>.level</code></td><td>Choice / Leaf</td><td>microphone</td></tr>
+        <tr><td><code>audio.speaker.volume</code></td><td>Leaf (range)</td><td>speaker 0–100</td></tr>
+        <tr><td><code>audio.route</code></td><td>Choice</td><td>earpiece / speaker / bluetooth</td></tr>
+        <tr><td><code>sensor.accel.reading</code> · <code>.rate</code></td><td>Leaf</td><td>3-D tuple, verbatim, with negatives</td></tr>
+        <tr><td><code>sensor.gyro.reading</code> · <code>.rate</code></td><td>Leaf</td><td>3-D rotation rate</td></tr>
+        <tr><td><code>sensor.light.lux</code> · <code>.proximity.cm</code> · <code>.pressure.hpa</code> · <code>.orientation.reading</code></td><td>Leaf</td><td>environment sensors</td></tr>
+        <tr><td><code>sensor.gps.on</code> · <code>.location.lat</code> · <code>.location.lon</code></td><td>Choice / Leaf</td><td>location</td></tr>
+        <tr><td><code>radio.wifi.on</code> · <code>.&lt;net&gt;.connected</code></td><td>Choice</td><td>WLAN, per-network state</td></tr>
+        <tr><td><code>radio.bt.on</code> · <code>.connected</code></td><td>Choice</td><td>Bluetooth (BLE transport in <code>.meta</code>)</td></tr>
+        <tr><td><code>radio.nfc.on</code></td><td>Choice</td><td>NFC reader mode</td></tr>
+        <tr><td><code>telephony.state</code> · <code>.signal</code> · <code>.data</code></td><td>Choice / Leaf</td><td>call state, bars 0–4, mobile data</td></tr>
+        <tr><td><code>haptic.intensity</code> · <code>.vibrate</code></td><td>Leaf / command</td><td>vibrator</td></tr>
+        <tr><td><code>notif.count</code> · <code>.sound</code> · <code>.clear</code></td><td>Leaf / Choice</td><td>notifications</td></tr>
+        <tr><td><code>input.touch.x</code> · <code>.y</code> · <code>.down</code></td><td>Leaf / Choice</td><td>touch surface as addresses</td></tr>
+        <tr><td><code>input.back</code></td><td>command</td><td>navigation key (state <code>press</code>)</td></tr>
+        <tr><td><code>clipboard.text</code></td><td>Leaf</td><td>system clipboard (string values are quoted)</td></tr>
+        <tr><td><code>power.battery.level</code> · <code>.charging</code> · <code>.saver</code> · <code>.usb</code></td><td>Leaf / Choice</td><td>power</td></tr>
+        <tr><td><code>android.perms.app."&lt;pkg&gt;".{cam,mic,location}.granted</code></td><td>Choice</td><td>runtime permissions, quoted package</td></tr>
+      </table></div>
+      <p class="note">Every node also carries the five reserved extensions. <code>build_phone</code>
+      materializes the whole profile in the Python reference and in the browser port.</p>
+    </div>
+  </details>
+
+  <details id="wire">
+    <summary><span class="num">13</span>DotWire — the wire protocol<span class="chev">▶</span></summary>
+    <div class="body">
+      <p>The address is pure DotTree; the protocol adds the minimum framing to carry it over a
+      connection. The framing lives <b>outside</b> the address:</p>
+      <pre><code>REQUEST   = OP SP ADDRESS CRLF
+RESPONSE  = OK SP JSON CRLF / ERR SP REASON CRLF / BYE CRLF</code></pre>
+      <div class="scroll"><table>
+        <tr><th>Op</th><th>Argument</th><th>Effect</th></tr>
+        <tr><td><code>SCOPE</code></td><td>absolute address</td><td>sets session scope; enables relative addressing</td></tr>
+        <tr><td><code>READ</code></td><td>address (wildcards allowed)</td><td>value / active state / child list / extension payload</td></tr>
+        <tr><td><code>WRITE</code></td><td>value- or state-terminated address</td><td>assert state / set value / trigger command</td></tr>
+        <tr><td><code>BYE</code></td><td>—</td><td>closes session</td></tr>
+      </table></div>
+      <pre><code>&gt;&gt; SCOPE net.jones.home.ground.livingroom
+&lt;&lt; OK scope=net.jones.home.ground.livingroom
+&gt;&gt; READ light.ceiling.on
+&lt;&lt; OK "true"
+&gt;&gt; WRITE light.ceiling.brightness.80
+&lt;&lt; OK 80
+&gt;&gt; READ light.*.on
+&lt;&lt; OK {"…ceiling.on": "true", "…lamp.on": "false"}
+&gt;&gt; WRITE light.ceiling.meta
+&lt;&lt; ERR reserved extension 'meta' is read-only
+&gt;&gt; BYE
+&lt;&lt; BYE</code></pre>
+      <p><code>ERR</code> reasons are DotTree errors verbatim: unresolvable address, empty segment,
+      value not last, write to container, unknown state, reserved extension read-only.</p>
+    </div>
+  </details>
+
+  <details id="http">
+    <summary><span class="num">14</span>HTTP showcase — the live console<span class="chev">▶</span></summary>
+    <div class="body">
+      <p><code>python3 dottree_all.py serve</code> → <code>http://127.0.0.1:8765</code> runs the full
+      interactive showcase: pixel canvas, vector tools, camera, mic, permissions, stream stats —
+      with a console showing every web- and device-side operation in the background.</p>
+      <div class="scroll"><table>
+        <tr><th>Endpoint</th><th>Method</th><th>Returns</th></tr>
+        <tr><td><code>/</code></td><td>GET</td><td>the showcase page</td></tr>
+        <tr><td><code>/dot</code></td><td>POST</td><td><code>{op, address}</code> → resolved result or typed error, emitted to the console feed</td></tr>
+        <tr><td><code>/log?since=N</code></td><td>GET</td><td>console events after sequence N (<code>source</code>: web / device)</td></tr>
+        <tr><td><code>/stream</code></td><td>GET</td><td>recent DotStream packets + encoder and decoder statistics</td></tr>
+        <tr><td><code>/snapshot</code></td><td>GET</td><td>device prefix and screen dimensions</td></tr>
+      </table></div>
+      <p>The simulated phone streams its animation through DotStream with network jitter and ~6%
+      deliberately late delivery, so the drop-late and resync behavior is observable live in the
+      console and in <code>/stream</code> statistics.</p>
+    </div>
+  </details>
+
+  <details id="app">
+    <summary><span class="num">15</span>Android app — real hardware, same addresses<span class="chev">▶</span></summary>
+    <div class="body">
+      <p><code>android-app/</code> is a complete Gradle/Kotlin project (AGP 8.5.2, Kotlin 1.9.24,
+      minSdk 26, targetSdk 34, <b>zero external dependencies</b>) that binds the same relative
+      addresses to real Android APIs: <code>AudioManager</code>, <code>CameraManager</code> torch,
+      <code>SensorManager</code>, <code>BatteryManager</code>, <code>Vibrator</code>,
+      <code>ClipboardManager</code>, <code>WifiManager</code>, <code>BluetoothAdapter</code>,
+      <code>TelephonyManager</code>.</p>
+      <h3>Permissions exercised</h3>
+      <p><code>INTERNET</code> · <code>CAMERA</code> · <code>RECORD_AUDIO</code> · fine/coarse
+      <code>LOCATION</code> · <code>BLUETOOTH_SCAN</code>/<code>BLUETOOTH_CONNECT</code> ·
+      <code>VIBRATE</code> · <code>READ_PHONE_STATE</code> · <code>POST_NOTIFICATIONS</code> ·
+      <code>ACTIVITY_RECOGNITION</code> · <code>BODY_SENSORS</code> ·
+      <code>HIGH_SAMPLING_RATE_SENSORS</code> — dangerous ones requested at runtime.</p>
+      <p>The app speaks the gateway's HTTP API (<code>/dot</code>, <code>/stream</code>), decodes
+      DotStream locally, renders the remote vector display, and streams real sensor readings
+      <b>out</b> through the same addresses. Missing permissions return errors on the address —
+      visible in the gateway console. Build:</p>
+      <pre><code>cd android-app &amp;&amp; ./gradlew assembleDebug    # JDK 17</code></pre>
+    </div>
+  </details>
+
+  <details id="impl">
+    <summary><span class="num">16</span>Implementations &amp; testing — one spec, three runtimes<span class="chev">▶</span></summary>
+    <div class="body">
+      <div class="scroll"><table>
+        <tr><th>Runtime</th><th>Files</th><th>Tests</th></tr>
+        <tr><td>Python (reference)</td><td><code>dottree.py</code> · <code>stream.py</code> · <code>android.py</code> · <code>wire.py</code> · <code>server.py</code> · <code>dottree_all.py</code> (single-file build)</td><td>67 — <code>python3 -m unittest test_dottree test_e2e test_stream</code>; <code>python3 dottree_all.py selftest</code> → 7</td></tr>
+        <tr><td>JavaScript (this site)</td><td><code>dottree.js</code> · <code>tests.js</code></td><td>13 — <code>node tests.js</code> or the live suite above</td></tr>
+        <tr><td>Kotlin (device)</td><td><code>android-app/app/src/main/java/net/jones/dottree/*</code></td><td>on-device against the gateway</td></tr>
+      </table></div>
+      <p>The JavaScript port is 1:1 with the Python reference — grammar, node kinds, scope
+      resolution, reserved extensions, and the DotStream codec (keyframes, quantization, TTL
+      drops, adaptive cadence). The site's live suite exercises all of it in your browser on
+      every visit.</p>
+      <h3>Documents</h3>
+      <ul>
+        <li><code>SPEC.md</code> — normative architecture (this wiki mirrors it)</li>
+        <li><code>PROTOCOL.md</code> — DotWire framing + DotStream packet format</li>
+        <li><code>build_single.py</code> — reproducibly assembles <code>dottree_all.py</code></li>
+      </ul>
+    </div>
+  </details>
+
+</div>
+<script>
+(function () {
+  const all = () => Array.from(document.querySelectorAll("details"));
+  document.getElementById("expandAll").onclick = () => all().forEach(d => d.open = true);
+  document.getElementById("collapseAll").onclick = () => all().forEach(d => d.open = false);
+
+  function syncHash(d) {
+    if (d.open && d.id) history.replaceState(null, "", "#" + d.id);
+  }
+  all().forEach(d => d.addEventListener("toggle", () => syncHash(d)));
+
+  if (location.hash) {
+    const target = document.getElementById(location.hash.slice(1));
+    if (target && target.tagName === "DETAILS") target.open = true;
+  }
+})();
+</script>
+</body>
+</html>

@@ -9,9 +9,16 @@
   * { box-sizing: border-box; }
   body { margin:0; font-family: ui-monospace, Menlo, Consolas, monospace; background:#0b0d12; color:#cfd6e4; }
   header { padding:22px 20px; border-bottom:1px solid #232838; }
+  header .bar { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; max-width:1000px; margin:0 auto; }
+  header .bar > div { flex:1; }
   header h1 { margin:0 0 6px; font-size:20px; color:#e8ecf5; }
   header h1 .dot { color:#e0a458; }
   header p { margin:0; font-size:13px; color:#8b93a7; max-width:900px; line-height:1.6; }
+  .help { flex:none; width:36px; height:36px; border-radius:50%; border:1px solid #2c3347;
+          display:flex; align-items:center; justify-content:center; color:#e8ecf5; background:#1b2233;
+          font-size:17px; text-decoration:none; margin-top:2px; }
+  .help:hover { background:#243049; border-color:#6ea8ff; text-decoration:none; }
+  @media (max-width: 640px) { header .bar { flex-direction:column-reverse; align-items:flex-start; gap:10px; } }
   header a { color:#6ea8ff; text-decoration:none; }
   header a:hover { text-decoration:underline; }
   main { max-width:1000px; margin:0 auto; padding:18px 20px 60px; }
@@ -54,13 +61,18 @@
 </head>
 <body>
 <header>
-  <h1>DotTree<span class="dot">.</span>live</h1>
-  <p>One character — the dot — addresses everything: devices, pixels, vectors, streams, permissions.
-     Values are part of the address (<code style="color:#e0a458">home.light.ceiling.on.true</code>), rooted in
-     domain-style labels (<code style="color:#e0a458">net.jones.phone…</code>), with relative scopes and wildcards.
-     This page runs the real resolver and the real DotStream streaming codec — ported 1:1 from the Python
-     reference — in your browser, and tests them live. Source on
-     <a href="https://github.com/shek-hrd/dottree">GitHub</a>.</p>
+  <div class="bar">
+    <div>
+      <h1>DotTree<span class="dot">.</span>live</h1>
+      <p>One character — the dot — addresses everything: devices, pixels, vectors, streams, permissions.
+         Values are part of the address (<code style="color:#e0a458">home.light.ceiling.on.true</code>), rooted in
+         domain-style labels (<code style="color:#e0a458">net.jones.phone…</code>), with relative scopes and wildcards.
+         This page runs the real resolver and the real DotStream streaming codec — ported 1:1 from the Python
+         reference — in your browser, and tests them live. Source on
+         <a href="https://github.com/shek-hrd/dottree">GitHub</a>.</p>
+    </div>
+    <a class="help" href="wiki.html" title="Architecture wiki — every detail, expandable" aria-label="Architecture wiki">?</a>
+  </div>
 </header>
 <main>
   <h2>live test suite — runs in your browser right now</h2>
@@ -94,6 +106,8 @@
       · quoted segments for names with dots: <code>app."com.instagram"</code><br>
       · reserved extensions: <code>.meta .schema .status .events .acl</code><br>
       · DotStream: delta compression, keyframes, late packets dropped<br><br>
+      <strong style="color:#e8ecf5">full details</strong><br>
+      every rule, table, and protocol — the <a href="wiki.html" style="color:#6ea8ff">? wiki</a><br><br>
       <strong style="color:#e8ecf5">try the streaming stats</strong><br>
       <code>net.jones.phone.screen.vec.stream.stats.ratio</code><br>
       <code>net.jones.phone.screen.vec.stream.mode.live</code>
