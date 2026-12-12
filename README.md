@@ -65,7 +65,8 @@ The single file `dottree_all.py` contains the whole system. The modular layout:
 | `test_apkg.py` | 33 unit tests for the APK packer (AXML round trip, dex audit, crypto, PSS interop with openssl, signatures, tamper detection) |
 | `dot-tree.apk` | The built deliverable: signed 38.5 KB APK (v1 + v2 signatures, targetSdk 30) that runs the whole live system offline in a WebView |
 | `tools/apksig-check/` | Validate `dot-tree.apk` with the official Android apksig verifier on a plain JDK |
-| `android-app/` | Android APK project binding the same addresses to real device APIs |
+| `tools/kotlin-check/` | Compile the app's embedded Kotlin engine with the real Kotlin compiler on a plain JVM and run its 42-check end-to-end harness (no Android SDK) |
+| `android-app/` | Android APK project: embedded standalone Kotlin engine (no hub required) plus bindings to real device APIs |
 
 Open the showcase and click around — every click becomes a plain dotted address
 write, and the phone's own simulator activity (including its DotStream frames)
@@ -128,17 +129,24 @@ verified = true   v1 scheme = true   v2 scheme = true   signer = CN=DotTree
 
 Zero errors, zero warnings, across API 21 (Android 5) through 34 (Android 14);
 a byte-flipped copy is rejected. The full remaining checklist (device install
-test, native on-device engine, hardware bindings, Play certification) lives on
+test, hardware bindings, Play certification) lives on
 the site's checklist panel and in the [wiki](wiki.html), section 17.
 
 ## Android test app
 
 `android-app/` is a valid Gradle project (AGP 8.5.2, Kotlin, no dependencies)
-whose manifest requests the full permission set; the app maps the same relative
-addresses onto real Android APIs (`AudioManager`, `CameraManager` torch,
+whose manifest requests the full permission set. It runs **standalone**:
+`DotTreeEngine.kt` embeds a Kotlin port of the resolver and device tree, a
+simulator animates the vector display through a DotStream encoder, and the
+app's log mirrors into `net.jones.phone.terminal.line.1-8` — leave the gateway
+field empty and no hub is needed. With a gateway URL entered, the same app
+relays to the hub. Real Android APIs (`AudioManager`, `CameraManager` torch,
 `SensorManager`, `BatteryManager`, `TelephonyManager`, `Vibrator`, clipboard,
-Wi-Fi/Bluetooth/NFC state) and renders the gateway's DotStream feed as a remote
-display. Build: `cd android-app && ./gradlew assembleDebug`. For a build with no
+Wi-Fi/Bluetooth/NFC state) are bound to the same addresses via
+`AndroidAddressSpace.kt`. Build: `cd android-app && ./gradlew assembleDebug`.
+The engine itself is proven without any SDK:
+`tools/kotlin-check` compiles it with the real Kotlin compiler on a plain JVM
+and passes 42 end-to-end checks. For a build with no
 SDK involved at all, use the SDK-free path above: `python3 apkg.py build
 dot-tree.apk`.
 
@@ -149,6 +157,7 @@ python3 -m unittest test_dottree test_e2e test_stream test_apkg  # 100 tests, al
 node tests.js                                           # 17 browser-site tests
 node page_test.js                                       # 26 combined-page smoke checks
 python3 dottree_all.py selftest                         # single-file build checks
+# tools/kotlin-check: 42-check plain-JVM harness for the embedded Kotlin engine (see its README)
 ```
 
 Loopback only: the showcase server binds `127.0.0.1` and never exposes anything

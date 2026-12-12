@@ -23,30 +23,40 @@ import org.json.JSONObject
  *
  * - requests every dangerous permission the address space covers
  * - maps real device APIs onto dotted addresses (AndroidAddressSpace)
- * - relays READ/WRITE to a DotTree gateway over HTTP
- * - renders the gateway's DotStream vector feed on a remote-display view,
- *   dropping packets that arrive past their TTL
+ * - runs standalone: an embedded Kotlin DotTree engine (DotTreeEngine)
+ *   answers reads/writes, simulates the device, and streams the vector
+ *   display locally through DotStream — no gateway required
+ * - or relays READ/WRITE to a DotTree gateway over HTTP when a gateway
+ *   URL is entered, rendering its DotStream vector feed on the
+ *   remote-display view, dropping packets that arrive past their TTL
  */
 class MainActivity : Activity() {
 
     private lateinit var space: AndroidAddressSpace
-    private lateinit var client: DotTreeClient
+    private var client: DotTreeClient? = null
+    private lateinit var engine: DotTreeEngine
+    private lateinit var gateway: EditText
     private lateinit var log: TextView
     private lateinit var vectorView: VectorView
     private val handler = Handler(Looper.getMainLooper())
     private val decoder = DotStreamDecoder()
+    private val rnd = java.util.Random()
+
+    @Volatile private var standalone = true
 
     private val root = "net.jones.phone"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         space = AndroidAddressSpace(this)
-        client = DotTreeClient("http://10.0.2.2:8765")
+        engine = DotTreeEngine(root)
         setContentView(buildUi())
         requestPermissions(AndroidAddressSpace.REQUIRED_PERMISSIONS, 1)
         startStreamLoop()
         startSensorLoop()
         appendLine("address space: %d addresses under %s".format(AndroidAddressSpace.ADDRESSES.size, root))
+        appendLine("standalone: the embedded engine answers reads/writes and streams the vector display locally")
+        appendLine("type a gateway URL above to relay to a hub instead")
     }
 
     override fun onResume() { super.onResume(); space.onStart() }
@@ -69,7 +79,17 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
         }
-        val gateway = EditText(this).apply { setText("http://10.0.2.2:8765"); setTextSize(12f) }
+        gateway = EditText(this).apply {
+            hint = "gateway URL — leave empty for the standalone engine"
+            setTextSize(12f)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    standalone = s?.toString()?.trim()?.isEmpty() ?: true
+                }
+            })
+        }
         column.addView(gateway)
 
         val address = EditText(this).apply { setHint("address, e.g. cam.back.torch"); setTextSize(12f) }
@@ -84,8 +104,16 @@ class MainActivity : Activity() {
                 val addr = resolve(address.text.toString())
                 val local = space.read(addr.removePrefix("$root."))
                 when {
-                    local != null -> appendLine("READ $addr -> $local (device)")
-                    else -> thread { val r = client.read(addr); ui("READ", addr, r ?: "ERR") }
+                    local != null -> {
+                        appendLine("READ $addr -> $local (device)")
+                        mirrorTerm("READ $addr -> $local")
+                    }
+                    standalone -> {
+                        val v = engine.read(addr)
+                        appendLine("READ $addr -> ${v ?: "ERR"}")
+                        if (v != null) mirrorTerm("READ $addr -> $v")
+                    }
+                    else -> thread { val r = client?.read(addr); ui("READ", addr, r ?: "ERR") }
                 }
             }
         })
@@ -93,14 +121,22 @@ class MainActivity : Activity() {
             text = "WRITE"
             setOnClickListener {
                 val addr = resolve(address.text.toString())
-                val v = value.text.toString()
+                val v = value.text.toString().trim()
                 if (v.isEmpty()) { toast("enter a value"); return@setOnClickListener }
                 val parts = addr.split(".")
                 val head = parts.dropLast(1).joinToString(".")
                 val local = space.write(head, parts.last())
                 when {
-                    local != null -> appendLine("WRITE $addr -> $local (device)")
-                    else -> thread { val r = client.write("$addr.$v"); ui("WRITE", addr, r ?: "ERR") }
+                    local != null -> {
+                        appendLine("WRITE $addr -> $local (device)")
+                        mirrorTerm("WRITE $addr -> $local")
+                    }
+                    standalone -> {
+                        val r = engine.write(addr, v)
+                        appendLine("WRITE $addr -> ${r ?: "ERR"}")
+                        if (r != null) mirrorTerm("WRITE $addr -> $r")
+                    }
+                    else -> thread { val r = client?.write("$addr.$v"); ui("WRITE", addr, r ?: "ERR") }
                 }
             }
         })
@@ -125,22 +161,39 @@ class MainActivity : Activity() {
         return if (t.startsWith("net.") || t.startsWith("com.")) t else "$root.$t"
     }
 
+    private fun mirrorTerm(line: String) {
+        if (standalone) engine.term(line)
+    }
+
     private fun startStreamLoop() {
         thread {
             while (true) {
-                val snap = client.stream()
-                if (snap != null) {
+                if (standalone) {
                     val now = System.currentTimeMillis()
-                    for (pkt in snap.getJSONArray("packets")) {
-                        val packet = pkt as JSONObject
-                        decoder.decode(packet, now)
-                    }
+                    val tick = engine.simulator.tick(now)
+                    if (tick != null) decoder.decode(tick.packet, tick.deliverAt)
+                    engine.simulator.remoteDropped = decoder.dropped
+                    engine.simulator.remoteResyncs = decoder.resyncs
+                    if (decoder.consumeRequestKey()) engine.simulator.requestKeyframe()
                     handler.post {
                         vectorView.setState(decoder.state)
                         vectorView.invalidate()
                     }
+                } else {
+                    val snap = client?.stream()
+                    if (snap != null) {
+                        val now = System.currentTimeMillis()
+                        for (pkt in snap.getJSONArray("packets")) {
+                            val packet = pkt as JSONObject
+                            decoder.decode(packet, now)
+                        }
+                        handler.post {
+                            vectorView.setState(decoder.state)
+                            vectorView.invalidate()
+                        }
+                    }
                 }
-                Thread.sleep(100)
+                Thread.sleep(if (standalone) 50 else 100)
             }
         }
     }
@@ -179,8 +232,9 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Remote display: renders the decoded DotStream state. Shape, at, r,
-     * color, width and z all arrive as plain dotted addresses.
+     * Remote display: renders the decoded DotStream state on a 32x18
+     * canvas scaled to the view. Shape, at, r, color, width and z all
+     * arrive as plain dotted addresses.
      */
     class VectorView(context: android.content.Context) : View(context) {
 
@@ -193,6 +247,10 @@ class MainActivity : Activity() {
 
         override fun onDraw(canvas: Canvas) {
             canvas.drawColor(Color.BLACK)
+            if (width == 0 || height == 0) return
+            val sx = width / 32f
+            val sy = height / 18f
+            val s = minOf(sx, sy)
             val sorted = objects.entries
                 .filter { it.value["visible"] == "true" && it.value["shape"] != "none" }
                 .sortedBy { (it.value["z"] ?: "0").toFloatOrNull() ?: 0f }
@@ -200,30 +258,30 @@ class MainActivity : Activity() {
                 val rgb = (o["color"] ?: "255.255.255").split(".").map { it.toIntOrNull() ?: 255 }
                 paint.color = Color.rgb(rgb.getOrElse(0) { 255 }, rgb.getOrElse(1) { 255 }, rgb.getOrElse(2) { 255 })
                 paint.style = Paint.Style.STROKE
-                paint.strokeWidth = (o["width"] ?: "2").toFloatOrNull() ?: 2f
+                paint.strokeWidth = ((o["width"] ?: "2").toFloatOrNull() ?: 2f) * s
                 val xy = o["at"] ?: "0.0"
                 val parts = xy.split(".")
-                val x = parts.getOrNull(0)?.toFloatOrNull() ?: 0f
-                val y = parts.getOrNull(1)?.toFloatOrNull() ?: 0f
+                val x = (parts.getOrNull(0)?.toFloatOrNull() ?: 0f) * sx
+                val y = (parts.getOrNull(1)?.toFloatOrNull() ?: 0f) * sy
                 when (o["shape"]) {
-                    "circle" -> canvas.drawCircle(x, y, (o["r"] ?: "8").toFloatOrNull() ?: 8f, paint)
+                    "circle" -> canvas.drawCircle(x, y, ((o["r"] ?: "8").toFloatOrNull() ?: 8f) * s, paint)
                     "rect" -> {
                         val size = (o["size"] ?: "10.10").split(".")
-                        val w = size.getOrNull(0)?.toFloatOrNull() ?: 10f
-                        val h = size.getOrNull(1)?.toFloatOrNull() ?: 10f
+                        val w = (size.getOrNull(0)?.toFloatOrNull() ?: 10f) * sx
+                        val h = (size.getOrNull(1)?.toFloatOrNull() ?: 10f) * sy
                         canvas.drawRect(x - w / 2, y - h / 2, x + w / 2, y + h / 2, paint)
                     }
                     "line" -> {
                         val to = (o["to"] ?: "10.10").split(".")
                         canvas.drawLine(
                             x, y,
-                            to.getOrNull(0)?.toFloatOrNull() ?: 10f,
-                            to.getOrNull(1)?.toFloatOrNull() ?: 10f, paint
+                            (to.getOrNull(0)?.toFloatOrNull() ?: 10f) * sx,
+                            (to.getOrNull(1)?.toFloatOrNull() ?: 10f) * sy, paint
                         )
                     }
                     "text" -> {
                         paint.style = Paint.Style.FILL
-                        paint.textSize = 24f
+                        paint.textSize = 7f * sy
                         canvas.drawText(o["text"] ?: "", x, y, paint)
                     }
                 }

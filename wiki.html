@@ -579,10 +579,28 @@ RESPONSE  = OK SP JSON CRLF / ERR SP REASON CRLF / BYE CRLF</code></pre>
       v1 PKCS#7, and apksig (above) accepts the whole package. Keys are generated fresh
       per build: uninstall an older install before sideloading a new build, since the
       signature changes.</p>
+      <h3>Native engine on device</h3>
+      <p>The Android app is <b>standalone</b>: <code>DotTreeEngine.kt</code> embeds a
+      1:1 Kotlin port of the resolver — the dotted grammar with quoted segments,
+      exclusive choice states, wildcards, relative scopes, the five reserved
+      extensions, the full device tree (pixel grid, vec objects, terminal line
+      slots) and a device simulator that animates the vector display through a
+      DotStream <i>encoder</i>. With the gateway field empty, reads and writes are
+      answered locally, every command result mirrors into
+      <code>net.jones.phone.terminal.line.1–8</code>, and the VectorView renders
+      the locally encoded stream with TTL dropping and resync — no hub anywhere.
+      Typing a gateway URL switches the same app back to relay mode. Because this
+      environment has no Android SDK, the engine is compiled with the real Kotlin
+      compiler (kotlinc 2.1.20) on a plain JVM against a minimal <code>org.json</code>
+      stub and driven end-to-end by <code>tools/kotlin-check</code>: 42 checks
+      cover the grammar, choice semantics, the terminal mirror and a full
+      simulator → encoder → decoder run with a late-dropped packet, resync and
+      stream stats. The compiler itself caught (and the fixes verified) real
+      type errors before any device was involved; <code>MainActivity.kt</code>
+      still compiles only via Gradle/Android Studio on a machine with the SDK.</p>
       <h3>Remaining checklist</h3>
       <ul>
         <li>install test on a real device (<code>adb install dot-tree.apk</code>)</li>
-        <li>native engine on device — standalone Kotlin simulator, no hub</li>
         <li>hardware bindings on device (torch, sensors, haptics, telephony)</li>
         <li>Play “certified” signing — a console/account step, not code</li>
       </ul>
