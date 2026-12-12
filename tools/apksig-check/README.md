@@ -20,15 +20,24 @@ name onto the JDK's standard `RSASSA-PSS`.
 
 ## Result (apksig 8.5.2, Temurin 17)
 
+Re-verified after every rebuild of `dot-tree.apk` (keys are ephemeral per
+build, so each new artifact gets a fresh full pass). Latest run:
+
 ```
+platform range  = API 21 .. 34
 verified        = true
 v1 scheme       = true
 v2 scheme       = true
+v3 scheme       = false
 signer          = CN=DotTree
+sig alg         = SHA256withRSA
 ```
 
 Zero errors, zero warnings, across API 21 (Android 5) through 34 (Android 14).
-A deliberately byte-flipped copy of the same APK is rejected with exit code 1.
+A deliberately byte-flipped copy of the same APK is rejected with exit code 1
+(verified = false). The Kotlin side was re-verified in the same session: the
+42-check plain-JVM harness reports ALL PASS and the 143-scenario conformance
+file stays byte-identical across the Python, JS and Kotlin runtimes.
 
 This means the only thing left unproven about the "install test" checklist
 item is the physical sideload itself — the package-format and signature checks
