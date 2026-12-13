@@ -66,6 +66,17 @@ class EncoderTests(unittest.TestCase):
         packet = enc.encode({"0": {"at": "17.9"}}, 1000)
         self.assertEqual(packet["d"]["0"]["at"], [3, 2])
 
+    def test_quantization_rounds_half_up(self):
+        # .5 boundaries must round half up (Math.round in the JS port and the
+        # Kotlin engine), not Python's banker's rounding -- otherwise the same
+        # frame quantizes to different packets per runtime.
+        enc = DotStreamEncoder(quantize=2)
+        packet = enc.encode({"0": {"at": "157.145"}}, 1000)  # 78.5 / 72.5
+        self.assertEqual(packet["d"]["0"]["at"], [79, 73])
+        enc = DotStreamEncoder(quantize=4)
+        packet = enc.encode({"0": {"at": "10.6"}}, 1000)     # 2.5 / 1.5
+        self.assertEqual(packet["d"]["0"]["at"], [3, 2])
+
 
 class DecoderTests(unittest.TestCase):
     def test_roundtrip_restores_dot_tuples(self):

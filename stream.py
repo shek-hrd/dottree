@@ -11,6 +11,7 @@ it and asks for a keyframe instead of rendering stale geometry.
 """
 
 import json
+import math
 
 DEFAULT_TTL_MS = 120
 DEFAULT_KEY_INTERVAL = 30
@@ -137,7 +138,11 @@ class DotStreamEncoder:
             for prop, value in props.items():
                 dims = _dims(value)
                 if dims is not None and len(dims) > 1:
-                    norm[prop] = [int(round(d / self.quantize)) for d in dims]
+                    # round half up, matching Math.round in the JS port and
+                    # the Kotlin engine (Python's round() is banker's, which
+                    # produced different packets for .5 boundary values)
+                    norm[prop] = [int(math.floor(d / self.quantize + 0.5))
+                                  for d in dims]
                 else:
                     norm[prop] = value
             out[str(obj)] = norm
