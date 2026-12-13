@@ -133,6 +133,8 @@ class Choice(Node):
 
     def __init__(self, name, parent, states, default=None):
         super().__init__(name, parent)
+        if not states:
+            raise DotTreeError("choice %r needs at least one state" % name)
         self.default = default or states[0]
         if self.default not in states:
             raise DotTreeError("default %r not in states" % self.default)
@@ -250,20 +252,19 @@ class Resolver:
                         nxt.append((child, None))
                         continue
                     if trailing and "." in val:
-                        cur = node
-                        ok = True
-                        for piece in val.split("."):
-                            c = cur.children.get(piece)
-                            if c is None:
-                                ok = False
-                                break
-                            cur = c
-                        if ok:
-                            nxt.append((cur, None))
+                        landed = _descend_chain(node, val)
+                        if landed is not None:
+                            nxt.append(landed)
                 if not nxt:
                     raise _NoMatch()
                 pairs = nxt
-                i = n if trailing else i + 1
+                # a leaf that took the whole remaining chain is done; a
+                # container descent always steps one segment forward so the
+                # following index/value segments still apply — the old
+                # "i = n if trailing" shortcut swallowed them, which made
+                # `terminal.line.1."hello"` fail and `line.1.2` unresolvable
+                done = all(ext is not None for _, ext in pairs)
+                i = n if done else i + 1
                 continue
             nxt = []
             for node, ext in pairs:
@@ -333,6 +334,27 @@ class Resolver:
             node.activate(node.default)
             return node.active
         raise DotTreeError("cannot write to %s %s" % (node.kind, node.address))
+
+
+def _descend_chain(node, chain):
+    """Descend a dotted numeric chain ("10.5" or "1.2") below a container.
+
+    Per SPEC §2.2 a number binds as an index while its parent is a container
+    and as ONE tuple value once the parent is a leaf. Returns either
+    (node, None) after a full container descent, (leaf, ("value", rest)) when
+    the chain lands on a leaf with pieces left over, or None on no match.
+    """
+    pieces = chain.split(".")
+    cur = node
+    for j, piece in enumerate(pieces):
+        child = cur.children.get(piece)
+        if child is None:
+            return None
+        if child.kind == "leaf":
+            rest = ".".join(pieces[j + 1:])
+            return (child, ("value", rest)) if rest else (child, None)
+        cur = child
+    return (cur, None)
 
 
 def _render(segments):
