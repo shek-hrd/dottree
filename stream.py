@@ -25,6 +25,11 @@ def _dims(value):
         dims = [float(p) for p in parts]
     except ValueError:
         return None
+    if not all(math.isfinite(d) for d in dims):
+        # "nan"/"inf" parse as floats but are not geometry; treat the value
+        # as opaque text — int(round(nan)) used to raise and silently freeze
+        # the device simulator's tick loop
+        return None
     if any(d < 0 for d in dims):
         return None
     return dims
