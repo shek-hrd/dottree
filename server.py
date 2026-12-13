@@ -106,7 +106,11 @@ class Handler(BaseHTTPRequestHandler):
             with open(PAGE_PATH, "rb") as f:
                 self._send(200, f.read(), "text/html; charset=utf-8")
         elif url.path == "/log":
-            since = int(parse_qs(url.query).get("since", ["0"])[0])
+            try:
+                since = int(parse_qs(url.query).get("since", ["0"])[0])
+            except ValueError:
+                self._send(400, {"error": "since must be an integer"})
+                return
             self._send(200, {"events": self.hub.since(since)})
         elif url.path == "/stream":
             self._send(200, self.hub.stream_snapshot())
@@ -119,8 +123,19 @@ class Handler(BaseHTTPRequestHandler):
         if urlparse(self.path).path != "/dot":
             self._send(404, {"error": "not found"})
             return
-        length = int(self.headers.get("Content-Length", 0))
-        data = json.loads(self.rfile.read(length) or b"{}")
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            self._send(400, {"error": "invalid Content-Length"})
+            return
+        try:
+            data = json.loads(self.rfile.read(length) or b"{}")
+        except (ValueError, UnicodeDecodeError):
+            self._send(400, {"error": "request body must be valid JSON"})
+            return
+        if not isinstance(data, dict):
+            self._send(400, {"error": "request body must be a JSON object"})
+            return
         op = data.get("op", "").upper()
         address = data.get("address", "")
         out = self.hub.dot(op, address)

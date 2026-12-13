@@ -68,6 +68,10 @@ class DotWireServer:
             return "ERR unknown operation %r" % op
         except DotTreeError as exc:
             return "ERR " + str(exc)
+        except Exception as exc:
+            # never let an unexpected error kill the handler thread with the
+            # client left hanging on a read that will never answer
+            return "ERR internal error: %s" % exc
 
     def _scope(self, address, session):
         if not is_absolute(address):
