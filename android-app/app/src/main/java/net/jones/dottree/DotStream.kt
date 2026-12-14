@@ -176,7 +176,9 @@ class DotStreamEncoder(
         val dims = ArrayList<Double>(parts.size)
         for (p in parts) {
             val d = p.toDoubleOrNull() ?: return value
-            if (d < 0) return value
+            // NaN/Infinity parse on the JVM but are not geometry — treat the
+            // value as opaque text, matching dottree.py
+            if (!d.isFinite() || d < 0) return value
             dims.add(d)
         }
         return dims.joinToString(".") { fmt((Math.round(it / quantize) * quantize).toDouble()) }

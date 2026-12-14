@@ -157,6 +157,7 @@ class ChoiceNode(
 
     init {
         kind = "choice"
+        if (states.isEmpty()) throw DotTreeError("choice \"$name\" needs at least one state")
         default = defaultState ?: states[0]
         if (!states.contains(default)) throw DotTreeError("default $default not in states")
         for (state in states) children[state] = StateNode(state, this)
@@ -243,6 +244,23 @@ class EngineResolver {
         throw DotTreeError("cannot resolve " + DotGrammar.render(segments) + " from scope")
     }
 
+    // Mirror of dottree.py's _descend_chain: a dotted numeric chain binds as
+    // indices while the parent is a container and as ONE tuple value once the
+    // parent is a leaf. Returns the landed pair, or null on no match.
+    private fun descendChain(node: DotNode, chain: String): Pair<DotNode, Ext?>? {
+        val pieces = chain.split(".")
+        var cur: DotNode = node
+        for (j in pieces.indices) {
+            val child = cur.children[pieces[j]] ?: return null
+            if (child.kind == "leaf") {
+                val rest = pieces.subList(j + 1, pieces.size).joinToString(".")
+                return if (rest.isNotEmpty()) Pair(child, ValueExt(rest) as Ext) else Pair(child, null)
+            }
+            cur = child
+        }
+        return Pair(cur, null)
+    }
+
     fun walk(starts: List<DotNode>, segments: List<Seg>): Pair<List<Pair<DotNode, Ext?>>, Boolean> {
         var pairs: List<Pair<DotNode, Ext?>> = starts.map { Pair(it, null as Ext?) }
         var wild = false
@@ -275,19 +293,18 @@ class EngineResolver {
                     val child = node.children[seg.value]
                     if (child != null) { nxt.add(Pair(child, null)); continue }
                     if (trailing && seg.value.contains(".")) {
-                        var cur: DotNode? = node
-                        var ok = true
-                        for (piece in seg.value.split(".")) {
-                            val c = cur!!.children[piece]
-                            if (c == null) { ok = false; break }
-                            cur = c
-                        }
-                        if (ok) nxt.add(Pair(cur!!, null))
+                        val landed = descendChain(node, seg.value)
+                        if (landed != null) nxt.add(landed)
                     }
                 }
                 if (nxt.isEmpty()) throw NoMatch()
                 pairs = nxt
-                i = if (trailing) n else i + 1
+                // a leaf that took the whole remaining chain is done; a
+                // container descent always steps one segment forward so the
+                // following index/value segments still apply (the old
+                // `if (trailing) n` shortcut swallowed them)
+                val done = pairs.all { it.second != null }
+                i = if (done) n else i + 1
                 continue
             }
             val nxt = ArrayList<Pair<DotNode, Ext?>>()
