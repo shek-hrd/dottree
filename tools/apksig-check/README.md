@@ -18,10 +18,12 @@ java -cp .:apksig.jar Verify ../../dot-tree.apk        # API 21..34
 Android (Conscrypt) JCA name `SHA256withRSA/PSS`; the provider aliases that
 name onto the JDK's standard `RSASSA-PSS`.
 
-## Result (apksig 8.5.2, Temurin 17)
+## Result (apksig 8.5.2, OpenJDK 21)
 
-Re-verified after every rebuild of `dot-tree.apk` (keys are ephemeral per
-build, so each new artifact gets a fresh full pass). Latest run:
+Re-verified after every rebuild of `dot-tree.apk`. Since 0.5 the build signs
+with the stable dev identity (`dot-tree.keystore.json` via
+`apkg.py build --key`), so consecutive artifacts share one certificate and
+install as updates. Latest run (versionCode 5, 0.5):
 
 ```
 platform range  = API 21 .. 34
@@ -33,11 +35,17 @@ signer          = CN=DotTree
 sig alg         = SHA256withRSA
 ```
 
-Zero errors, zero warnings, across API 21 (Android 5) through 34 (Android 14).
-A deliberately byte-flipped copy of the same APK is rejected with exit code 1
-(verified = false). The Kotlin side was re-verified in the same session: the
-42-check plain-JVM harness reports ALL PASS and the 143-scenario conformance
-file stays byte-identical across the Python, JS and Kotlin runtimes.
+Zero errors, across API 21 (Android 5) through 34 (Android 14). A
+deliberately byte-flipped copy of the same APK is rejected with exit code 1
+(verified = false).
+
+Note on the 0.5 fix pass: the resolver walk fix and the DotStream
+non-finite guard were applied to all three engines. The Python reference and
+the JS port were re-run through the 143-scenario conformance file after the
+fix (byte-identical). The Kotlin engine got the identical patch but the
+plain-JVM harness (42 checks + the Kotlin leg of the conformance run) must be
+re-compiled and re-run wherever a Kotlin compiler is available
+(`tools/kotlin-check/README.md`).
 
 This means the only thing left unproven about the "install test" checklist
 item is the physical sideload itself — the package-format and signature checks

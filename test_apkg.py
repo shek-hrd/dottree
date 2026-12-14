@@ -446,5 +446,46 @@ class TestApk(unittest.TestCase):
         self.assertEqual(digests_ok, [False])
 
 
+class TestStableKey(unittest.TestCase):
+    """A persisted signing key makes rebuilds upgrade-compatible: Android
+    only accepts `adb install -r` when the certificate matches the installed
+    build."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.keystore = os.path.join(self.dir, "dot-tree.keystore.json")
+
+    def tearDown(self):
+        shutil.rmtree(self.dir)
+
+    def test_key_round_trip(self):
+        apkg.save_key(self.keystore, apkg.gen_rsa(), serial=0x2A)
+        key, serial = apkg.load_key(self.keystore)
+        self.assertEqual(serial, 0x2A)
+        digest = apkg.sha256(b"payload")
+        sig = apkg.rsa_sign(key, digest)
+        self.assertTrue(apkg.rsa_verify(key, sig, digest))
+
+    def test_load_or_create_is_stable(self):
+        first, _ = apkg.load_or_create_key(self.keystore)
+        second, _ = apkg.load_or_create_key(self.keystore)
+        self.assertEqual(first["n"], second["n"])
+        self.assertEqual(first["d"], second["d"])
+
+    def test_rebuild_with_same_key_reuses_certificate(self):
+        base = os.path.dirname(os.path.abspath(__file__))
+        apk1 = os.path.join(self.dir, "one.apk")
+        apk2 = os.path.join(self.dir, "two.apk")
+        apkg.build_apk(apk1, base=base, key_path=self.keystore)
+        apkg.build_apk(apk2, base=base, key_path=self.keystore)
+        for apk in (apk1, apk2):
+            ok, report = apkg.verify_apk(apk)
+            self.assertTrue(ok, report)
+        with zipfile.ZipFile(apk1) as z1, zipfile.ZipFile(apk2) as z2:
+            cert1 = z1.read("META-INF/CERT.RSA")
+            cert2 = z2.read("META-INF/CERT.RSA")
+        self.assertEqual(cert1, cert2, "stable key must reproduce the certificate")
+
+
 if __name__ == "__main__":
     unittest.main()

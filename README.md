@@ -62,7 +62,7 @@ The single file `dottree_all.py` contains the whole system. The modular layout:
 | `showcase.html` | Redirect stub to `index.html` (kept for old links) |
 | `page_test.js` | Headless smoke test of the combined page: runs its real inline script against a fake DOM with real HTMLCollection semantics (DOM collections have no array methods — catches real-browser-only crashes) and drives every control, including pixel rendering and tap-to-copy |
 | `apkg.py` | Independent APK runner toolkit, pure Python from scratch: AXML encoder, DEX writer, RSA/X.509/PKCS#7 crypto, v1 JAR signing, APK Signature Scheme v2 (PSS + PKCS#1 whole-file signature), zip assembly, verifier |
-| `test_apkg.py` | 33 unit tests for the APK packer (AXML round trip, dex audit, crypto, PSS interop with openssl, signatures, tamper detection) |
+| `test_apkg.py` | 36 unit tests for the APK packer (AXML round trip, dex audit, crypto, PSS interop with openssl, signatures, tamper detection, stable signing key) |
 | `dot-tree.apk` | The built deliverable: signed ~41 KB APK (v1 + v2 signatures, targetSdk 30) that runs the whole live system offline in a WebView |
 | `tools/apksig-check/` | Validate `dot-tree.apk` with the official Android apksig verifier on a plain JDK |
 | `tools/kotlin-check/` | Compile the app's embedded Kotlin engine with the real Kotlin compiler on a plain JVM: 42-check end-to-end harness plus a 143-scenario conformance file run identically through the Python, JS and Kotlin implementations (no Android SDK) |
@@ -110,12 +110,26 @@ written from scratch (~1050 lines):
   rollback attribute — `openssl dgst -verify` accepts both signatures
 
 ```bash
-python3 apkg.py build dot-tree.apk   # build + self-verify (7 ok lines)
+python3 apkg.py build dot-tree.apk   # build + self-verify (13 ok lines)
+python3 apkg.py build dot-tree.apk --key dot-tree.keystore.json
+                                     # stable signing identity: the key is
+                                     # loaded from (or generated into) the
+                                     # keystore file, so rebuilds are
+                                     # upgrade-compatible
 python3 apkg.py verify dot-tree.apk  # re-verify any APK
 python3 apkg.py manifest dot-tree.apk # decode the binary manifest
-adb install dot-tree.apk             # sideload (uninstall older builds first:
-                                     # signing keys are fresh per build)
+adb install dot-tree.apk             # sideload; with the stable key, later
+                                     # builds update in place (`adb install
+                                     # -r`) instead of forcing an uninstall
 ```
+
+Without `--key` every build gets a fresh identity (handy for tamper tests,
+fatal for update installs — Android rejects a new build whose certificate
+differs from the installed one). The committed `dot-tree.keystore.json` is
+the dev/test identity: fine for sideloading and CI, **not** a Play release
+key. The committed `dot-tree.apk` binary may lag the sources (the binary
+refresh is its own push); the build command above regenerates it with the
+same signing identity.
 
 targetSdk 30 / minSdk 21: the v2 whole-file signature satisfies Android 11+'s
 requirement, and v1 covers Android 6 and older.
@@ -128,8 +142,8 @@ path the package installer uses — on a plain JDK:
 verified = true   v1 scheme = true   v2 scheme = true   signer = CN=DotTree
 ```
 
-Zero errors, zero warnings, across API 21 (Android 5) through 34 (Android 14);
-a byte-flipped copy is rejected. The full remaining checklist (device install
+Zero errors, across API 21 (Android 5) through 34 (Android 14); a
+byte-flipped copy is rejected. The full remaining checklist (device install
 test, hardware bindings, Play certification) lives on
 the site's checklist panel and in the [wiki](wiki.html), section 17.
 
@@ -154,8 +168,8 @@ dot-tree.apk`.
 ## Tests
 
 ```bash
-python3 -m unittest test_dottree test_e2e test_stream test_apkg  # 100 tests, all layers
-node tests.js                                           # 17 browser-site tests
+python3 -m unittest test_dottree test_e2e test_stream test_apkg  # 114 tests, all layers
+node tests.js                                           # 19 browser-site tests
 node page_test.js                                       # 33 combined-page smoke checks
 python3 dottree_all.py selftest                         # single-file build checks
 # tools/kotlin-check: 42-check plain-JVM harness for the embedded Kotlin engine,

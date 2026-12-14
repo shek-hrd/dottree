@@ -79,4 +79,8 @@ pure-Python APK packer written from scratch (AXML manifest encoder, DEX writer,
 RSA/X.509/PKCS#7 signing, v1 + v2 whole-file signatures, verifier). It produces
 `dot-tree.apk` — a signed WebView shell bundling the whole live system offline
 in `assets/`, targeting SDK 30 with a full APK Signature Scheme v2 signature.
-See the parent README and the wiki, section 17.
+Since 0.5, `apkg.py build dot-tree.apk --key dot-tree.keystore.json` signs
+with the stable dev identity so consecutive builds install as updates
+(`adb install -r`) instead of forcing an uninstall; Gradle debug builds from
+this directory use Android's default debug keystore and remain a separate
+identity. See the parent README and the wiki, section 17.
