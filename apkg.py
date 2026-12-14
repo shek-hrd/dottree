@@ -25,6 +25,9 @@ DotTree device simulation on the phone itself, fully offline.
 
 Commands:
     python3 apkg.py build [out.apk]     assemble and v1+v2-sign the APK
+    python3 apkg.py build dot-tree.apk --key dot-tree.keystore.json
+                                        sign with a stable identity so
+                                        rebuilds install as updates
     python3 apkg.py verify <apk>        full structural + signature audit
     python3 apkg.py manifest [apk]      print the decoded binary manifest
 """
@@ -129,8 +132,8 @@ class El:
 def manifest_tree():
     return El("manifest", [
         (None, "package", "str", "net.jones.dottree"),
-        (ANDROID_NS, "versionCode", "int", 4),
-        (ANDROID_NS, "versionName", "str", "0.4"),
+        (ANDROID_NS, "versionCode", "int", 5),
+        (ANDROID_NS, "versionName", "str", "0.5"),
     ], [
         El("uses-sdk", [
             (ANDROID_NS, "minSdkVersion", "int", 21),
@@ -450,7 +453,7 @@ class Dex:
                       [OP_RETURN_VOID])
         create_units = (
             f35c(OP_INVOKE_SUPER, 2,
-                 m[(self.SUPER, "onCreate", "V", ("Landroid/os/Bundle;",))],
+                 m[(self.SUPER, "onCreate", "V", ("Landroid/os/Bundle;"))],
                  4, 5) +
             [(1 << 12) | OP_NEW_INSTANCE, tidx["Landroid/webkit/WebView;"]] +
             f35c(OP_INVOKE_DIRECT, 2,
@@ -1097,13 +1100,47 @@ def build_v1(entries, key=None, serial=None):
 
 ASSETS = ["index.html", "dottree.js", "showcase.js", "tests.js", "wiki.html"]
 
+DEFAULT_KEY_PATH = "dot-tree.keystore.json"
 
-def build_apk(out_path="dot-tree.apk", base=None):
+
+def save_key(path, key, serial=0x2A):
+    """Persist the signing key so rebuilds produce upgrade-compatible APKs.
+    Android refuses to update an installed app whose new build is signed with
+    a different certificate; a stable keystore file turns `adb install -r`
+    from "uninstall first" into an in-place update. Dev/test use only."""
+    import json
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump({"n": key["n"], "e": key["e"], "d": key["d"],
+                   "p": key["p"], "q": key["q"], "serial": serial}, fh)
+
+
+def load_key(path):
+    import json
+    with open(path, "r", encoding="utf-8") as fh:
+        raw = json.load(fh)
+    return {"n": raw["n"], "e": raw["e"], "d": raw["d"],
+            "p": raw["p"], "q": raw["q"]}, raw.get("serial", 0x2A)
+
+
+def load_or_create_key(path):
+    """Load the signing key from `path`, generating and saving a fresh one
+    (RSA-2048, a few seconds) when the file does not exist yet."""
+    if os.path.exists(path):
+        return load_key(path)
+    key = gen_rsa()
+    save_key(path, key)
+    return key, 0x2A
+
+
+def build_apk(out_path="dot-tree.apk", base=None, key_path=None):
     import io
     import zipfile
     base = base or os.path.dirname(os.path.abspath(__file__))
-    key = gen_rsa()
-    serial = 0x2A
+    if key_path:
+        key, serial = load_or_create_key(key_path)
+    else:
+        key = gen_rsa()          # fresh identity per build (legacy behavior)
+        serial = 0x2A
     cert = build_certificate(key, serial=serial)
 
     entries = [("AndroidManifest.xml", AxmlBuilder(manifest_tree()).encode()),
@@ -1377,13 +1414,20 @@ def _print_report(report):
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else "build"
     if cmd == "build":
-        out = argv[2] if len(argv) > 2 else "dot-tree.apk"
-        path = build_apk(out)
+        args = argv[2:]
+        key_path = None
+        if "--key" in args:
+            i = args.index("--key")
+            key_path = args[i + 1]
+            del args[i:i + 2]
+        out = args[0] if args else "dot-tree.apk"
+        path = build_apk(out, key_path=key_path)
         ok, report = verify_apk(path)
         _print_report(report)
-        print("wrote %s (%d bytes) -- %s" %
+        print("wrote %s (%d bytes) -- %s%s" %
               (path, os.path.getsize(path),
-               "verified" if ok else "VERIFICATION FAILED"))
+               "verified" if ok else "VERIFICATION FAILED",
+               " (stable key: %s)" % key_path if key_path else ""))
         return 0 if ok else 1
     if cmd == "verify":
         ok, report = verify_apk(argv[2] if len(argv) > 2 else "dot-tree.apk")
