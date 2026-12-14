@@ -431,7 +431,7 @@ step("APK test screen: real WebView preview of the bundle", () => {
   assert(html.includes("html.apk .console") && html.includes('html.apk .testpanel'),
     "apk=1 mode must hide the desktop panels (WebView shows the phone screen only)");
   assert(html.includes('html.apk .apkpanel'), "apk=1 mode must hide the APK panel itself (no iframe recursion)");
-  assert(html.includes("net.jones.dottree") && html.includes("versionCode 4"),
+  assert(html.includes("net.jones.dottree") && html.includes("versionCode 5"),
     "APK metadata line missing or wrong");
 });
 

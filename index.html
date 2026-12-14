@@ -100,8 +100,8 @@
   .checklist .checkhead { padding:8px 12px; font-size:11.5px; color:#e0a458; border-bottom:1px solid #1c2130; }
   .checklist ul { padding:2px 14px 12px 14px; margin:0; font-size:11.5px; line-height:1.8; color:#8b93a7; list-style:none; }
   .checklist li.done { color:#9fd7a4; }
-  .checklist li.done::before { content:"✔ "; }
-  .checklist li.todo::before { content:"□ "; color:#e0a458; }
+  .checklist li.done::before { content:"\u2714 "; }
+  .checklist li.todo::before { content:"\u25a1 "; color:#e0a458; }
   .checklist code { color:#e0a458; }
   @media (max-width: 940px) {
     main { grid-template-columns: 1fr;
@@ -201,16 +201,17 @@
     <div class="checklist" id="checklist">
       <div class="checkhead">independent APK runner — full implementation checklist (no Android SDK)</div>
       <ul>
-        <li class="done" id="ck-engine">engine pure Python from scratch — resolver + DotStream + device tree (67 tests)</li>
+        <li class="done" id="ck-engine">engine pure Python from scratch — resolver + DotStream + device tree (77 tests)</li>
         <li class="done" id="ck-assets">whole live system bundles offline inside the APK (assets = this site)</li>
         <li class="done" id="ck-axml">binary AndroidManifest.xml encoder written from scratch (AXML, resource ids from AOSP)</li>
         <li class="done" id="ck-dex">classes.dex written from scratch — hand-assembled Dalvik bytecode, WebView shell</li>
         <li class="done" id="ck-crypto">RSA-2048 keygen + X.509 + PKCS#7 v1 signing from scratch (openssl-verified)</li>
-        <li class="done" id="ck-zip">APK assembled, signed and verified with zero third-party tools (<code>apkg.py</code>, 33 tests)</li>
-        <li class="done" id="ck-artifact">deliverable <code>dot-tree.apk</code> (~41 KB) built and committed</li>
+        <li class="done" id="ck-zip">APK assembled, signed and verified with zero third-party tools (<code>apkg.py</code>, 36 tests)</li>
+        <li class="done" id="ck-artifact">deliverable build is reproducible from the committed stable key — <code>python3 apkg.py build dot-tree.apk --key dot-tree.keystore.json</code> self-verifies 13/13 and passes apksig 8.5.2 (v1+v2, API 21–34)</li>
         <li class="done" id="ck-v2">v2 signature scheme from scratch — PSS + PKCS#1 whole-file signature, targetSdk 30 (openssl-verified)</li>
         <li class="done" id="ck-apksig">accepted by the official Android verifier — apksig 8.5.2, v1 + v2, API 21–34, zero errors (<code>tools/apksig-check</code>)</li>
-        <li class="todo" id="ck-install">install test on a real device (<code>adb install dot-tree.apk</code>, unknown sources)</li>
+        <li class="done" id="ck-stablekey">stable signing identity — <code>apkg.py build --key dot-tree.keystore.json</code> persists the key, so rebuilds install as updates (<code>adb install -r</code>) instead of forcing an uninstall first (dev/test key, not for Play)</li>
+        <li class="todo" id="ck-install">install test on a real device (<code>adb install dot-tree.apk</code>, unknown sources) + in-place update over versionCode 4</li>
         <li class="done" id="ck-native">native engine on device — standalone Kotlin simulator, no hub required (<code>DotTreeEngine.kt</code>, 42-check plain-JVM harness in <code>tools/kotlin-check</code>)</li>
         <li class="todo" id="ck-hardware">hardware bindings verified on device (torch, sensors, haptics, telephony)</li>
         <li class="todo" id="ck-play">Play "certified" signing — account/console step, not code</li>
@@ -224,7 +225,7 @@
       <div class="notch"></div>
       <iframe id="apkframe" src="index.html?apk=1" title="dot-tree.apk WebView screen"></iframe>
     </div>
-    <div class="apkmeta">package <code>net.jones.dottree</code> · versionCode 4 (0.4) · targetSdk 30 ·
+    <div class="apkmeta">package <code>net.jones.dottree</code> · builds as versionCode 5 (0.5), stable dev key · targetSdk 30 ·
       v1+v2 signed · offline assets = this exact site</div>
   </section>
 </main>
