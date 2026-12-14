@@ -20,8 +20,6 @@ def build():
     return resolver
 
 
-from dottree import Resolver
-
 def http_request(port, path, body=None):
     url = "http://127.0.0.1:%d%s" % (port, path)
     if body is None:
@@ -63,6 +61,13 @@ class WireProtocolTests(unittest.TestCase):
         self.client.send("SCOPE " + P)
         self.assertTrue(self.client.send("WRITE does.not.exist").startswith("ERR"))
         self.assertTrue(self.client.send("WRITE screen.meta").startswith("ERR"))
+
+    def test_unknown_operation_and_malformed_input_answer(self):
+        # the handler must always answer, never die on the client
+        self.assertTrue(self.client.send("BOGUS whatever").startswith("ERR"))
+        self.assertTrue(self.client.send("READ").startswith("ERR"))
+        self.assertTrue(
+            self.client.send("READ " + P + ".screen.brightness").startswith("OK"))
 
     def test_group_write_over_wire(self):
         self.client.send("SCOPE " + P + ".screen.vec")
@@ -150,6 +155,28 @@ class ShowcaseIntegrationTests(unittest.TestCase):
         sources = {e["source"] for e in log["events"]}
         self.assertIn("web", sources)
         self.assertIn("device", sources)
+
+    def test_malformed_requests_get_clean_400s(self):
+        # invalid JSON, a non-object body and a bad ?since= must answer with
+        # 400 instead of dropping the connection with an unhandled exception
+        base = "http://127.0.0.1:%d" % self.port
+        req = urllib.request.Request(base + "/dot", data=b"{not json",
+                                     headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                status = r.status
+        except urllib.error.HTTPError as exc:
+            status = exc.code
+        self.assertEqual(status, 400)
+
+        status, _ = http_request(self.port, "/dot", ["not", "an", "object"])
+        self.assertEqual(status, 400)
+
+        status, _ = http_request(self.port, "/log?since=abc")
+        self.assertEqual(status, 400)
+
+        # the server must still be healthy afterwards
+        self.assertEqual(self.dot("READ", P + ".screen.on")["result"], "true")
 
 
 if __name__ == "__main__":

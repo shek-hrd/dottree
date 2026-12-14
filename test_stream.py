@@ -32,6 +32,31 @@ class EncoderTests(unittest.TestCase):
         self.assertEqual(packet["d"]["0"]["at"], [16, 9])
         self.assertEqual(packet["d"]["0"]["color"], [255, 80, 0])
 
+    def test_non_finite_and_empty_parts_stay_text(self):
+        # "nan"/"inf" float-parse but are not geometry: int(round(nan)) used
+        # to raise inside encode() and silently freeze the device simulator's
+        # tick loop; empty parts ("5.") used to become a zero dimension in the
+        # JS port. All of it must pass through as opaque text.
+        enc = DotStreamEncoder()
+        packet = enc.encode({"0": {"text": "nan.nan"}}, 1000)
+        self.assertEqual(packet["d"]["0"]["text"], "nan.nan")
+        packet = enc.encode({"0": {"text": "inf.inf"}}, 1010)
+        self.assertEqual(packet["d"]["0"]["text"], "inf.inf")
+        packet = enc.encode({"0": {"text": "5."}}, 1020)
+        self.assertEqual(packet["d"]["0"]["text"], "5.")
+        packet = enc.encode({"0": {"text": "..."}}, 1030)
+        self.assertEqual(packet["d"]["0"]["text"], "...")
+
+    def test_device_tree_survives_hostile_terminal_text(self):
+        r = Resolver()
+        build_phone(r)
+        r.write(P + '.terminal.line.1."nan.nan"')
+        sim = Simulator(r)
+        frame, _, _ = sim._frame(1.0)
+        enc = DotStreamEncoder()
+        packet = enc.encode(frame, 1000)   # must not raise
+        self.assertIsNotNone(packet)
+
     def test_delta_carries_only_changes(self):
         enc = DotStreamEncoder()
         enc.encode({"0": {"at": "16.9", "r": "5", "shape": "circle"}}, 1000)

@@ -242,6 +242,37 @@
         assert(caught instanceof D.DotTreeError);
       },
     },
+    {
+      name: "index chains bind per SPEC 2.2 (no swallowed segments)",
+      fn() {
+        const r = new D.Resolver();
+        D.buildPhone(r);
+        r.write(P + '.terminal.line.1."hello world"');
+        assertEqual(r.read(P + ".terminal.line.1"), "hello world");
+        r.write(P + ".terminal.line.2.42");
+        assertEqual(r.read(P + ".terminal.line.2"), 42);
+        assertEqual(r.read(P + ".screen.pixel.10.5"), ["color"]);
+        r.write(P + ".screen.pixel.10.5.color.1.2.3");
+        assertEqual(r.read(P + ".screen.pixel.10.5.color"), "1.2.3");
+        assertThrows(() => r.read(P + ".screen.brightness.80.color"));
+      },
+    },
+    {
+      name: "prototype names never resolve; stream text stays text",
+      fn() {
+        const r = new D.Resolver();
+        D.buildPhone(r);
+        // Object.prototype members must behave exactly like a Python dict:
+        // no inherited "constructor"/"toString" hiding in the children map
+        for (const bad of ["toString", "constructor", "valueOf"])
+          assertThrows(() => r.read(P + ".screen.brightness." + bad));
+        assertThrows(() => r.write(P + ".audio.route.constructor"));
+        const s = new D.DotStream();
+        assertEqual(s.send({ "0": { text: "5." } }, 1000).d["0"].text, "5.");
+        assertEqual(s.send({ "0": { text: "nan.nan" } }, 1010).d["0"].text, "nan.nan");
+        assertEqual(s.send({ "0": { text: "..." } }, 1020).d["0"].text, "...");
+      },
+    },
   ];
 
   if (S) {

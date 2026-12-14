@@ -1,7 +1,7 @@
 import unittest
 
 from android import build_phone
-from dottree import DotTreeError, Resolver, is_absolute, parse
+from dottree import Choice, DotTreeError, Resolver, is_absolute, parse
 
 
 def build():
@@ -115,6 +115,52 @@ class ResolutionTests(unittest.TestCase):
         r.write("light.*.on.false", scope)
         result = r.read("light.*.on", scope)
         self.assertEqual(sorted(result.values()), ["false", "false"])
+
+
+class IndexChainTests(unittest.TestCase):
+    """Regression: the walk's trailing shortcut used to swallow every segment
+    that followed a matched index — `terminal.line.1."hello"` failed with
+    "cannot write to leaf" and `terminal.line.1.2` was unresolvable. Per
+    SPEC §2.2 a number is an index while its parent is a container and binds
+    as ONE tuple value only at a leaf."""
+
+    def setUp(self):
+        self.resolver = Resolver()
+        build_phone(self.resolver)
+        self.p = "net.jones.phone"
+
+    def test_quoted_value_after_index(self):
+        p = self.p
+        self.assertEqual(
+            self.resolver.write(p + '.terminal.line.1."hello world"'),
+            "hello world")
+        self.assertEqual(self.resolver.read(p + ".terminal.line.1"),
+                         "hello world")
+
+    def test_numeric_chain_binds_to_leaf(self):
+        p = self.p
+        self.assertEqual(self.resolver.write(p + ".terminal.line.2.42"), 42)
+        self.assertEqual(self.resolver.read(p + ".terminal.line.2"), 42)
+
+    def test_index_chain_descends_containers(self):
+        p = self.p
+        self.assertEqual(self.resolver.read(p + ".screen.pixel.10.5"), ["color"])
+        self.assertEqual(
+            self.resolver.write(p + ".screen.pixel.10.5.color.1.2.3"), "1.2.3")
+        self.assertEqual(
+            self.resolver.read(p + ".screen.pixel.10.5.color"), "1.2.3")
+
+    def test_value_must_still_terminate(self):
+        with self.assertRaises(DotTreeError):
+            self.resolver.read(self.p + ".screen.brightness.80.color")
+
+    def test_unknown_chain_still_errors(self):
+        with self.assertRaises(DotTreeError):
+            self.resolver.read(self.p + ".screen.pixel.99.99.255.0.0")
+
+    def test_empty_choice_states_rejected(self):
+        with self.assertRaises(DotTreeError):
+            Choice("broken", self.resolver.root("net"), [])
 
 
 class WriteSemanticsTests(unittest.TestCase):
