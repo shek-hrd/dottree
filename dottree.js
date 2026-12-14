@@ -80,12 +80,34 @@
     return segments.map(s => s.value).join(".");
   }
 
+  // Mirror of dottree.py's _descend_chain: a dotted numeric chain binds as
+  // indices while the parent is a container and as ONE tuple value once the
+  // parent is a leaf. Returns [node, ext] or null.
+  function descendChain(node, chain) {
+    const pieces = chain.split(".");
+    let cur = node;
+    for (let j = 0; j < pieces.length; j++) {
+      const child = cur.children[pieces[j]];
+      if (child === undefined) return null;
+      if (child.kind === "leaf") {
+        const rest = pieces.slice(j + 1).join(".");
+        return rest ? [child, { type: "value", value: rest }]
+                    : [child, null];
+      }
+      cur = child;
+    }
+    return [cur, null];
+  }
+
   class Node {
     constructor(name, parent = null) {
       this.kind = "container";
       this.name = name;
       this.parent = parent;
-      this.children = {};
+      // null prototype: `children["constructor"]` and friends must resolve to
+      // nothing, exactly like a Python dict — inherited Object.prototype
+      // members used to leak into address resolution
+      this.children = Object.create(null);
       this.meta = {};
       this.acl = { read: [], write: [] };
       this.events = [];
@@ -124,6 +146,7 @@
     constructor(name, parent, states, defaultState = null) {
       super(name, parent);
       this.kind = "choice";
+      if (!states.length) throw new DotTreeError("choice needs at least one state");
       this.default = defaultState || states[0];
       if (!states.includes(this.default)) throw new DotTreeError("default " + this.default + " not in states");
       for (const state of states) this.children[state] = new State(state, this);
@@ -233,19 +256,19 @@
             const child = node.children[seg.value];
             if (child !== undefined) { nxt.push([child, null]); continue; }
             if (trailing && seg.value.includes(".")) {
-              let cur = node;
-              let ok = true;
-              for (const piece of seg.value.split(".")) {
-                const c = cur.children[piece];
-                if (c === undefined) { ok = false; break; }
-                cur = c;
-              }
-              if (ok) nxt.push([cur, null]);
+              const landed = descendChain(node, seg.value);
+              if (landed !== null) nxt.push(landed);
             }
           }
           if (!nxt.length) throw new NoMatch();
           pairs = nxt;
-          i = trailing ? n : i + 1;
+          // a leaf that took the whole remaining chain is done; a container
+          // descent always steps one segment forward so the following
+          // index/value segments still apply (the old `trailing ? n` shortcut
+          // swallowed them: `terminal.line.1."hello"` failed and `line.1.2`
+          // was unresolvable)
+          const done = pairs.every(([, ext]) => ext !== null);
+          i = done ? n : i + 1;
           continue;
         }
         const nxt = [];
@@ -492,8 +515,9 @@
     const parts = String(value).split(".");
     const dims = [];
     for (const p of parts) {
+      if (p.trim() === "") return null;        // "5." / "..." are text, not geometry
       const d = Number(p);
-      if (Number.isNaN(d)) return null;
+      if (!Number.isFinite(d)) return null;    // NaN / Infinity are text, matching dottree.py
       dims.push(d);
     }
     if (dims.some(d => d < 0)) return null;
@@ -533,7 +557,7 @@
       this.keyInterval = Math.max(1, Math.floor(keyInterval));
       this.ttlMs = Math.max(1, Math.floor(ttlMs));
       this.quantize = Math.max(1, Math.floor(quantize));
-      this.state = {};
+      this.state = Object.create(null);
       this.framesSinceKey = 0;
       this.stats = new StreamStats();
       this.requestKey = false;
@@ -559,8 +583,8 @@
     }
     encode(frame, nowMs) {
       const full = this.normalize(frame);
-      const raw = {};
-      for (const obj of Object.keys(full)) raw[obj] = Object.assign({}, full[obj]);
+      const raw = Object.create(null);
+      for (const obj of Object.keys(full)) raw[obj] = Object.assign(Object.create(null), full[obj]);
       this.stats.frames += 1;
       this.stats.bytesRaw += packBytes(raw);
 
@@ -598,7 +622,7 @@
   class DotStreamDecoder {
     constructor({ quantize = DEFAULT_QUANTIZE } = {}) {
       this.quantize = Math.max(1, Math.floor(quantize));
-      this.state = {};
+      this.state = Object.create(null);
       this.stats = new StreamStats();
       this.requestKey = false;
     }
@@ -612,11 +636,11 @@
       }
       this.stats.frames += 1;
       if (packet.k === 1) {
-        this.state = {};
+        this.state = Object.create(null);
         for (const obj of Object.keys(packet.d)) this.state[obj] = this.restore(packet.d[obj]);
       } else {
         for (const obj of Object.keys(packet.d)) {
-          if (!(obj in this.state)) this.state[obj] = {};
+          if (!(obj in this.state)) this.state[obj] = Object.create(null);
           Object.assign(this.state[obj], this.restore(packet.d[obj]));
         }
       }
