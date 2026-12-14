@@ -453,7 +453,7 @@ class Dex:
                       [OP_RETURN_VOID])
         create_units = (
             f35c(OP_INVOKE_SUPER, 2,
-                 m[(self.SUPER, "onCreate", "V", ("Landroid/os/Bundle;"))],
+                 m[(self.SUPER, "onCreate", "V", ("Landroid/os/Bundle;",))],
                  4, 5) +
             [(1 << 12) | OP_NEW_INSTANCE, tidx["Landroid/webkit/WebView;"]] +
             f35c(OP_INVOKE_DIRECT, 2,
